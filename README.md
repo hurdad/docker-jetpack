@@ -7,8 +7,8 @@ Docker base images for the Jetson with a curated set of C++ libraries:
 
 | Image | Base | For |
 |---|---|---|
-| `jetpack6-l4t-cuda-{dev,runtime}` | `l4t-cuda:12.2.12` (JetPack 6, Ubuntu 22.04, CUDA 12.2) | Jetson, GPU |
-| `jetpack6-l4t-jetpack-{dev,runtime}` | `l4t-jetpack:r36.4.0` (JetPack 6.1 and later, CUDA 12.6, cuDNN, TensorRT, VPI) | Neural networks. `runtime` is `l4t-cuda:12.6.11` plus cuDNN and TensorRT, without VPI |
+| `jetpack6-l4t-cuda-{dev,runtime}` | `l4t-cuda:12.2.12` (JetPack 6, Ubuntu 22.04, CUDA 12.2) | Everything else on the GPU |
+| `jetpack6-l4t-jetpack-{dev,runtime}` | `l4t-jetpack:r36.4.0` (JetPack 6.1 and later, CUDA 12.6, cuDNN, TensorRT, VPI) | Neural networks. `runtime` is `l4t-cuda:12.6.11` plus cuDNN and TensorRT, without VPI and OpenCV |
 
 `dev` has build tools and headers, `runtime` only shared libraries.
 
@@ -36,7 +36,7 @@ Without a GPU, use plain `ubuntu:26.04` instead: its own packages are recent eno
 ### Choosing versions
 
 - **Abseil, Protobuf and gRPC move together.** Take a gRPC release a few months old, and the Protobuf and Abseil versions in its `third_party/`. The current set is also the one OpenTelemetry 1.30 is released with.
-- **AWS SDK and xsimd** are the versions in Arrow's `cpp/thirdparty/versions.txt`.
+- **xsimd** is the version in Arrow's `cpp/thirdparty/versions.txt`. The **AWS SDK** and gRPC's **c-ares** are newer than what Arrow and gRPC come with, for CVE fixes.
 - **GCC 12** builds everything in the cuda image: Arrow 26 asks for it, and it is the newest that CUDA 12.2 accepts. Abseil, Protobuf, gRPC and OpenTelemetry are built as C++20, like Arrow.
 - **Ubuntu updates** come in when `APT_DATE` in the Dockerfiles changes. In the cuda image that rebuilds everything.
 
@@ -49,6 +49,8 @@ docker pull ghcr.io/hurdad/jetpack6-l4t-jetpack-dev:latest
 docker pull ghcr.io/hurdad/jetpack6-l4t-jetpack-runtime:latest
 ```
 
+`latest` and `main` move with every build. To stay on one, use its digest: `jetpack6-l4t-cuda-dev@sha256:...`.
+
 ## Build locally
 
 On an arm64 machine. For `jetpack6-l4t-cuda`, `--build-arg JOBS=` sets the parallel compile jobs (default 6) and `ARROW_JOBS` those for Arrow, which needs more memory (default 4). The defaults are for 6 cores and 8 GB.
@@ -56,7 +58,8 @@ On an arm64 machine. For `jetpack6-l4t-cuda`, `--build-arg JOBS=` sets the paral
 ```bash
 docker build -f Dockerfile.jp6.l4t-cuda --target dev     -t jetpack6-l4t-cuda:dev .
 docker build -f Dockerfile.jp6.l4t-cuda --target runtime -t jetpack6-l4t-cuda:runtime .
-docker build -f Dockerfile.jp6.l4t-jetpack --target dev     -t jetpack6-l4t-jetpack:dev --build-arg LIBS_IMAGE=jetpack6-l4t-cuda:dev .
+docker build -f Dockerfile.jp6.l4t-jetpack --target dev     -t jetpack6-l4t-jetpack:dev     --build-arg LIBS_IMAGE=jetpack6-l4t-cuda:dev .
+docker build -f Dockerfile.jp6.l4t-jetpack --target runtime -t jetpack6-l4t-jetpack:runtime --build-arg LIBS_IMAGE=jetpack6-l4t-cuda:dev .
 ```
 
 `jetpack6-l4t-cuda` compiles everything from source, which takes hours on an Orin Nano.
@@ -89,11 +92,15 @@ docker run --rm --runtime=nvidia jetpack6-l4t-cuda:test /tests/build/test_cuda
 
 ## CI
 
-The "Build Docker Images" workflow tests the images and pushes them to GHCR. It runs on the self-hosted Jetson (label `jetson6`) for hours, so only for version tags or when started by hand from the Actions page. The CUDA and TensorRT tests are not part of it.
+The "Build Docker Images" workflow tests the images and pushes them to GHCR. It runs on the self-hosted Jetson (label `jetson6`) for hours, so only for version tags or when started by hand from the Actions page. The CUDA and TensorRT tests run there too. Each pair of images is only pushed if its tests pass.
 
 The "CVE Scan" workflow runs every Monday on GitHub's machines and after each build. It fails, and its badge turns red, when:
 
 - a published image has a high or critical CVE in a package that Ubuntu has fixed (the next build picks the fix up, if `APT_DATE` in the Dockerfiles is moved)
-- a library compiled here has any known CVE in [OSV](https://osv.dev), which `cve/check_libs.py` looks up, as scanners don't see those
+- a library compiled into the published image has any known CVE in [OSV](https://osv.dev), which `cve/check_libs.py` looks up, as scanners don't see those
 
-Kernel headers are left out: no kernel runs from an image. CVEs without a fix are counted in the report only. NVIDIA's own libraries are not covered.
+Kernel headers are left out: no kernel runs from an image. CVEs without a fix are counted in the report only. NVIDIA's own libraries are not covered, nor is code that a library has copied into its own source. GitHub stops the weekly run after 60 days without a commit; the Actions page has a button to start it again.
+
+## License
+
+The files in this repository are under the [Apache License 2.0](LICENSE). The images also contain software under other licenses, among them NVIDIA's for CUDA, cuDNN and TensorRT (`/NGC-DL-CONTAINER-LICENSE` in the l4t-cuda images) and the GPL for FFTW.

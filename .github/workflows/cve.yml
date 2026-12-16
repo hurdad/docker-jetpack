@@ -30,7 +30,7 @@ jobs:
           - jetpack6-l4t-jetpack-dev
           - jetpack6-l4t-jetpack-runtime
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Scan
         run: |
           docker run --rm -v "$PWD/cve:/cve:ro" -v "$RUNNER_TEMP:/out" "$TRIVY" image \
@@ -53,8 +53,18 @@ jobs:
     if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      # What is published, not what is on main: a fix counts once it is in the images.
+      - name: Get the Dockerfile of the published image
+        run: |
+          commit=$(docker buildx imagetools inspect --format '{{json .Image}}' \
+            "ghcr.io/${{ github.repository_owner }}/jetpack6-l4t-cuda-dev:latest" \
+            | jq -er '.config.Labels["org.opencontainers.image.revision"]')
+          echo "Published from $commit" | tee -a "$GITHUB_STEP_SUMMARY"
+          git show "$commit:Dockerfile.jp6.l4t-cuda" > "$RUNNER_TEMP/Dockerfile"
       - name: Look up in OSV
         run: |
           set -o pipefail
-          python3 cve/check_libs.py | tee -a "$GITHUB_STEP_SUMMARY"
+          python3 cve/check_libs.py "$RUNNER_TEMP/Dockerfile" | tee -a "$GITHUB_STEP_SUMMARY"

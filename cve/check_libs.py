@@ -3,6 +3,8 @@
 
 Image scanners only know Ubuntu's packages. Exits with 1 if a library has a known CVE.
 The versions are read from the Dockerfile; git tells which commits they and their submodules are.
+
+  check_libs.py [Dockerfile]
 """
 
 import json
@@ -66,12 +68,13 @@ def cves(commit):
 
 
 def main():
-    dockerfile = DOCKERFILE.read_text()
+    path = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else DOCKERFILE
+    dockerfile = path.read_text()
     found = []
     for repo, (pattern, tag) in LIBRARIES.items():
         versions = set(re.findall(pattern, dockerfile))
         if len(versions) != 1:
-            sys.exit(f"{repo}: expected one version in {DOCKERFILE.name}, found {sorted(versions)}")
+            sys.exit(f"{repo}: expected one version in {path}, found {sorted(versions)}")
         version = versions.pop()
         commit = tag_commit(repo, tag.format(version))
         found.append((repo, version, commit))

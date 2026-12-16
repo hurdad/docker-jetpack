@@ -24,11 +24,11 @@ jobs:
       packages: write
 
     steps:
-      - uses: actions/checkout@v4
-      - uses: docker/setup-buildx-action@v3
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
       - name: Log in to GHCR
-        uses: docker/login-action@v3
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
@@ -36,7 +36,7 @@ jobs:
 
       # Its own step, so that the compiled libraries are kept when a test fails.
       - name: Compile the libraries
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           file: Dockerfile.jp6.l4t-cuda
@@ -45,18 +45,28 @@ jobs:
           cache-to: type=registry,ref=${{ env.CACHE }},mode=max
 
       - name: Test
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           file: Dockerfile.jp6.l4t-cuda
           target: test-runtime  # runs "test" first
           cache-from: type=registry,ref=${{ env.CACHE }}
+          load: true
+          tags: jetpack6-l4t-cuda:ci
+
+      # docker build has no GPU, but this machine does.
+      - name: Test on the GPU
+        run: docker run --rm --runtime=nvidia jetpack6-l4t-cuda:ci /tests/build/test_cuda
 
       - name: Tags for dev
         id: dev
-        uses: docker/metadata-action@v5
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         with:
           images: ${{ env.REGISTRY }}/jetpack6-l4t-cuda-dev
+          labels: |
+            org.opencontainers.image.title=jetpack6-l4t-cuda-dev
+            org.opencontainers.image.description=C++ libraries, headers and build tools on l4t-cuda 12.2 for Jetson (JetPack 6)
+            org.opencontainers.image.licenses=NOASSERTION
           tags: &tags |
             type=ref,event=branch
             type=semver,pattern={{version}}
@@ -65,14 +75,18 @@ jobs:
 
       - name: Tags for runtime
         id: runtime
-        uses: docker/metadata-action@v5
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         with:
           images: ${{ env.REGISTRY }}/jetpack6-l4t-cuda-runtime
+          labels: |
+            org.opencontainers.image.title=jetpack6-l4t-cuda-runtime
+            org.opencontainers.image.description=C++ shared libraries on the l4t-cuda 12.2 runtime for Jetson (JetPack 6)
+            org.opencontainers.image.licenses=NOASSERTION
           tags: *tags
 
       - name: Build dev
         id: build_dev
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           file: Dockerfile.jp6.l4t-cuda
@@ -83,7 +97,7 @@ jobs:
           cache-from: type=registry,ref=${{ env.CACHE }}
 
       - name: Build runtime
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           file: Dockerfile.jp6.l4t-cuda
@@ -95,28 +109,43 @@ jobs:
 
       - name: Tags for jetpack6-l4t-jetpack
         id: jetpack_dev
-        uses: docker/metadata-action@v5
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         with:
           images: ${{ env.REGISTRY }}/jetpack6-l4t-jetpack-dev
+          labels: |
+            org.opencontainers.image.title=jetpack6-l4t-jetpack-dev
+            org.opencontainers.image.description=C++ libraries, headers and build tools on the full JetPack 6, with cuDNN and TensorRT
+            org.opencontainers.image.licenses=NOASSERTION
           tags: *tags
 
       - name: Tags for jetpack6-l4t-jetpack runtime
         id: jetpack_runtime
-        uses: docker/metadata-action@v5
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         with:
           images: ${{ env.REGISTRY }}/jetpack6-l4t-jetpack-runtime
+          labels: |
+            org.opencontainers.image.title=jetpack6-l4t-jetpack-runtime
+            org.opencontainers.image.description=C++ shared libraries, cuDNN and TensorRT on the l4t-cuda 12.6 runtime for Jetson (JetPack 6.1 and later)
+            org.opencontainers.image.licenses=NOASSERTION
           tags: *tags
 
       - name: Test jetpack6-l4t-jetpack
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           file: Dockerfile.jp6.l4t-jetpack
           target: test-runtime  # runs "test" first
           build-args: LIBS_IMAGE=${{ env.REGISTRY }}/jetpack6-l4t-cuda-dev@${{ steps.build_dev.outputs.digest }}
+          load: true
+          tags: jetpack6-l4t-jetpack:ci
+
+      - name: Test jetpack6-l4t-jetpack on the GPU
+        run: |
+          docker run --rm --runtime=nvidia jetpack6-l4t-jetpack:ci /tests/build/test_cuda
+          docker run --rm --runtime=nvidia jetpack6-l4t-jetpack:ci /tests/build/test_tensorrt
 
       - name: Build jetpack6-l4t-jetpack dev
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           file: Dockerfile.jp6.l4t-jetpack
@@ -127,7 +156,7 @@ jobs:
           labels: ${{ steps.jetpack_dev.outputs.labels }}
 
       - name: Build jetpack6-l4t-jetpack runtime
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           file: Dockerfile.jp6.l4t-jetpack
@@ -136,3 +165,7 @@ jobs:
           push: true
           tags: ${{ steps.jetpack_runtime.outputs.tags }}
           labels: ${{ steps.jetpack_runtime.outputs.labels }}
+
+      - name: Remove the test images
+        if: always()
+        run: docker image rm jetpack6-l4t-cuda:ci jetpack6-l4t-jetpack:ci || true

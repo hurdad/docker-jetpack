@@ -97,12 +97,13 @@ ENV LD_LIBRARY_PATH=/usr/local/lib:/usr/local/cuda/lib64
 WORKDIR /app
 CMD ["/bin/bash"]
 
-# The test programs on the runtime image.
+# The test programs on the runtime image, and any library that misses another.
 FROM runtime AS test-runtime
 COPY --from=builder /usr/local/lib/libgtest.so* /usr/local/lib/libgtest_main.so* /opt/gtest/
 COPY --from=test /tests/build/test_libs /tests/build/test_cuda /tests/build/test_tensorrt /tests/build/
 ENV LD_LIBRARY_PATH=/opt/gtest:$LD_LIBRARY_PATH
 RUN /tests/build/test_libs
+RUN ! find /usr/local/lib -maxdepth 1 -name "*.so" ! -name "libarrow_cuda*" -exec ldd {} + | grep "not found"
 
 # What a build without --target gives.
 FROM runtime
