@@ -2,6 +2,7 @@
 #include <arrow/api.h>
 #include <arrow/csv/api.h>
 #include <arrow/filesystem/s3fs.h>
+#include <arrow/io/compressed.h>
 #include <arrow/io/memory.h>
 #include <arrow/ipc/api.h>
 #include <arrow/json/api.h>
@@ -98,23 +99,45 @@ TEST(Arrow, ReadsJson) {
   EXPECT_EQ((*table)->num_rows(), 2);
 }
 
+// As streams, because Arrow can't compress bzip2 in one call.
 TEST(Arrow, Compresses) {
   const std::string in(10000, 'x');
-  for (auto type : {arrow::Compression::GZIP, arrow::Compression::ZSTD, arrow::Compression::SNAPPY,
-                    arrow::Compression::LZ4_FRAME, arrow::Compression::BROTLI,
-                    arrow::Compression::BZ2}) {
+  for (auto type : {arrow::Compression::GZIP, arrow::Compression::ZSTD, arrow::Compression::LZ4_FRAME,
+                    arrow::Compression::BROTLI, arrow::Compression::BZ2}) {
     auto made = arrow::util::Codec::Create(type);
     ASSERT_TRUE(made.ok()) << made.status();
     auto& codec = **made;
-    const auto* raw = reinterpret_cast<const uint8_t*>(in.data());
-    std::vector<uint8_t> packed(codec.MaxCompressedLen(in.size(), raw));
-    auto size = codec.Compress(in.size(), raw, packed.size(), packed.data());
-    ASSERT_TRUE(size.ok()) << codec.name() << size.status();
-    std::string out(in.size(), ' ');
-    auto back = codec.Decompress(*size, packed.data(), out.size(), reinterpret_cast<uint8_t*>(out.data()));
-    ASSERT_TRUE(back.ok()) << codec.name() << back.status();
-    EXPECT_EQ(in, out) << codec.name();
+    auto sink = arrow::io::BufferOutputStream::Create();
+    ASSERT_TRUE(sink.ok());
+    auto packer = arrow::io::CompressedOutputStream::Make(&codec, *sink);
+    ASSERT_TRUE(packer.ok()) << codec.name() << packer.status();
+    ASSERT_TRUE((*packer)->Write(in.data(), in.size()).ok()) << codec.name();
+    ASSERT_TRUE((*packer)->Close().ok()) << codec.name();
+    auto packed = (*sink)->Finish();
+    ASSERT_TRUE(packed.ok());
+    EXPECT_LT((*packed)->size(), 1000) << codec.name();
+    auto unpacker = arrow::io::CompressedInputStream::Make(&codec, std::make_shared<arrow::io::BufferReader>(*packed));
+    ASSERT_TRUE(unpacker.ok()) << codec.name() << unpacker.status();
+    auto out = (*unpacker)->Read(in.size() + 1);
+    ASSERT_TRUE(out.ok()) << codec.name() << out.status();
+    EXPECT_EQ(in, (*out)->ToString()) << codec.name();
   }
+}
+
+// Snappy is the other way round: Arrow has no streams for it.
+TEST(Arrow, CompressesSnappy) {
+  const std::string in(10000, 'x');
+  auto made = arrow::util::Codec::Create(arrow::Compression::SNAPPY);
+  ASSERT_TRUE(made.ok()) << made.status();
+  auto& codec = **made;
+  const auto* raw = reinterpret_cast<const uint8_t*>(in.data());
+  std::vector<uint8_t> packed(codec.MaxCompressedLen(in.size(), raw));
+  auto size = codec.Compress(in.size(), raw, packed.size(), packed.data());
+  ASSERT_TRUE(size.ok()) << size.status();
+  std::string out(in.size(), ' ');
+  auto back = codec.Decompress(*size, packed.data(), out.size(), reinterpret_cast<uint8_t*>(out.data()));
+  ASSERT_TRUE(back.ok()) << back.status();
+  EXPECT_EQ(in, out);
 }
 
 TEST(Arrow, WritesAndReadsIpc) {

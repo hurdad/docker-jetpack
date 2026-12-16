@@ -34,7 +34,16 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      # The three targets share one builder, so the libraries are compiled once.
+      # Its own step, so that the compiled libraries are kept when a test fails.
+      - name: Compile the libraries
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: Dockerfile.jp6.l4t-cuda
+          target: builder
+          cache-from: type=registry,ref=${{ env.CACHE }}
+          cache-to: type=registry,ref=${{ env.CACHE }},mode=max
+
       - name: Test
         uses: docker/build-push-action@v6
         with:
@@ -42,7 +51,6 @@ jobs:
           file: Dockerfile.jp6.l4t-cuda
           target: test-runtime  # runs "test" first
           cache-from: type=registry,ref=${{ env.CACHE }}
-          cache-to: type=registry,ref=${{ env.CACHE }},mode=max
 
       - name: Tags for dev
         id: dev
