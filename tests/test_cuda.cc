@@ -2,6 +2,7 @@
 #include <arrow/api.h>
 #include <arrow/gpu/cuda_api.h>
 #include <cuda_runtime_api.h>
+#include <cufft.h>
 #include <gtest/gtest.h>
 
 #include <cstring>
@@ -14,6 +15,23 @@ TEST(Cuda, KernelWorksOnHostMemoryInPlace) {
   const cudaError_t e = DoubleInPlace(data.data(), static_cast<int>(data.size()));
   ASSERT_EQ(e, cudaSuccess) << cudaGetErrorString(e);
   EXPECT_EQ(data, std::vector<int>(10000, 42));
+}
+
+TEST(Cuda, FftPutsAConstantInBin0) {
+  std::vector<cufftComplex> data(1024, {1, 0});
+  const size_t bytes = data.size() * sizeof(cufftComplex);
+  void* device = nullptr;
+  ASSERT_EQ(cudaMalloc(&device, bytes), cudaSuccess);
+  cudaMemcpy(device, data.data(), bytes, cudaMemcpyHostToDevice);
+  auto* signal = static_cast<cufftComplex*>(device);
+  cufftHandle plan = 0;
+  ASSERT_EQ(cufftPlan1d(&plan, 1024, CUFFT_C2C, 1), CUFFT_SUCCESS);
+  ASSERT_EQ(cufftExecC2C(plan, signal, signal, CUFFT_FORWARD), CUFFT_SUCCESS);
+  cudaMemcpy(data.data(), device, bytes, cudaMemcpyDeviceToHost);
+  EXPECT_FLOAT_EQ(data[0].x, 1024);
+  EXPECT_NEAR(data[1].x, 0, 1e-3);
+  cufftDestroy(plan);
+  cudaFree(device);
 }
 
 TEST(Cuda, ArrowCopiesToTheDeviceAndBack) {

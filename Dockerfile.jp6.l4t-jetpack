@@ -5,8 +5,8 @@
 # The libraries are copied from that image, so build its "dev" first. They work here unchanged: same
 # Ubuntu, and only Arrow uses CUDA, through the driver.
 #
-#   docker build -f Dockerfile.jp6.l4t-jetpack --build-arg LIBS_IMAGE=jp6-l4t-cuda:dev --target dev -t jp6-l4t-jetpack:dev .
-ARG LIBS_IMAGE=ghcr.io/hurdad/jp6-l4t-cuda-dev:latest
+#   docker build -f Dockerfile.jp6.l4t-jetpack --build-arg LIBS_IMAGE=jetpack6-l4t-cuda:dev --target dev -t jetpack6-l4t-jetpack:dev .
+ARG LIBS_IMAGE=ghcr.io/hurdad/jetpack6-l4t-cuda-dev:latest
 FROM ${LIBS_IMAGE} AS libs
 
 FROM nvcr.io/nvidia/l4t-jetpack:r36.4.0 AS builder
@@ -60,3 +60,47 @@ RUN cmake -S /tests -B /tests/build -GNinja -DCMAKE_BUILD_TYPE=Release -DCMAKE_P
 FROM builder AS dev
 WORKDIR /workspace
 CMD ["/bin/bash"]
+
+# NVIDIA has no runtime version of l4t-jetpack, so this is the CUDA 12.6 runtime with the shared
+# libraries of cuDNN, TensorRT and ours. VPI is not in it.
+FROM builder AS runtime-libs
+RUN mkdir -p /out/nvidia && cd /usr/lib/aarch64-linux-gnu && \
+    cp -d libcudnn*.so.* libnvinfer*.so.* libnvonnxparser.so.* /out/nvidia/ && \
+    cp -a /usr/local/lib /out/local && cd /out/local && \
+    rm -rf libgtest*.so* libgmock*.so* cmake pkgconfig *.a
+
+FROM nvcr.io/nvidia/l4t-cuda:12.6.11-runtime AS runtime
+ENV DEBIAN_FRONTEND=noninteractive
+ARG APT_DATE=2026-12-15
+RUN echo "apt as of ${APT_DATE}" && apt-get update && apt-get upgrade -y && apt-get install -y --no-install-recommends \
+    libstdc++6 \
+    ca-certificates \
+    libssl3 \
+    zlib1g \
+    libzstd1 \
+    libsnappy1v5 \
+    liblz4-1 \
+    libbrotli1 \
+    libutf8proc2 \
+    libcurl4 \
+    libfftw3-single3 \
+    libyaml-cpp0.7 && \
+    rm -rf /var/lib/apt/lists/*
+COPY --from=runtime-libs /out/nvidia/ /usr/lib/aarch64-linux-gnu/
+COPY --from=runtime-libs /out/local/ /usr/local/lib/
+RUN ldconfig
+ENV LD_PRELOAD=/usr/local/lib/libjemalloc.so
+ENV MALLOC_CONF=background_thread:true,metadata_thp:auto,dirty_decay_ms:5000,muzzy_decay_ms:5000,narenas:4
+ENV LD_LIBRARY_PATH=/usr/local/lib:/usr/local/cuda/lib64
+WORKDIR /app
+CMD ["/bin/bash"]
+
+# The test programs on the runtime image.
+FROM runtime AS test-runtime
+COPY --from=builder /usr/local/lib/libgtest.so* /usr/local/lib/libgtest_main.so* /opt/gtest/
+COPY --from=test /tests/build/test_libs /tests/build/test_cuda /tests/build/test_tensorrt /tests/build/
+ENV LD_LIBRARY_PATH=/opt/gtest:$LD_LIBRARY_PATH
+RUN /tests/build/test_libs
+
+# What a build without --target gives.
+FROM runtime

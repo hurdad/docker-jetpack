@@ -4,8 +4,8 @@ Docker base images for the Jetson with a curated set of C++ libraries:
 
 | Image | Base | For |
 |---|---|---|
-| `jp6-l4t-cuda-{dev,runtime}` | `l4t-cuda:12.2.12` (JetPack 6, Ubuntu 22.04, CUDA 12.2) | Jetson, GPU |
-| `jp6-l4t-jetpack-dev` | `l4t-jetpack:r36.4.0` (JetPack 6.1 and later, CUDA 12.6, cuDNN, TensorRT, VPI) | Neural networks. Very large |
+| `jetpack6-l4t-cuda-{dev,runtime}` | `l4t-cuda:12.2.12` (JetPack 6, Ubuntu 22.04, CUDA 12.2) | Jetson, GPU |
+| `jetpack6-l4t-jetpack-{dev,runtime}` | `l4t-jetpack:r36.4.0` (JetPack 6.1 and later, CUDA 12.6, cuDNN, TensorRT, VPI) | Neural networks. `runtime` is `l4t-cuda:12.6.11` plus cuDNN and TensorRT, without VPI |
 
 `dev` has build tools and headers, `runtime` only shared libraries.
 
@@ -40,33 +40,34 @@ Without a GPU, use plain `ubuntu:26.04` instead: its own packages are recent eno
 ## Pull
 
 ```bash
-docker pull ghcr.io/hurdad/jp6-l4t-cuda-dev:latest
-docker pull ghcr.io/hurdad/jp6-l4t-cuda-runtime:latest
-docker pull ghcr.io/hurdad/jp6-l4t-jetpack-dev:latest
+docker pull ghcr.io/hurdad/jetpack6-l4t-cuda-dev:latest
+docker pull ghcr.io/hurdad/jetpack6-l4t-cuda-runtime:latest
+docker pull ghcr.io/hurdad/jetpack6-l4t-jetpack-dev:latest
+docker pull ghcr.io/hurdad/jetpack6-l4t-jetpack-runtime:latest
 ```
 
 ## Build locally
 
-On an arm64 machine. For `jp6-l4t-cuda`, `--build-arg JOBS=` sets the parallel compile jobs (default 6) and `ARROW_JOBS` those for Arrow, which needs more memory (default 4). The defaults are for 6 cores and 8 GB.
+On an arm64 machine. For `jetpack6-l4t-cuda`, `--build-arg JOBS=` sets the parallel compile jobs (default 6) and `ARROW_JOBS` those for Arrow, which needs more memory (default 4). The defaults are for 6 cores and 8 GB.
 
 ```bash
-docker build -f Dockerfile.jp6.l4t-cuda --target dev     -t jp6-l4t-cuda:dev .
-docker build -f Dockerfile.jp6.l4t-cuda --target runtime -t jp6-l4t-cuda:runtime .
-docker build -f Dockerfile.jp6.l4t-jetpack --target dev     -t jp6-l4t-jetpack:dev --build-arg LIBS_IMAGE=jp6-l4t-cuda:dev .
+docker build -f Dockerfile.jp6.l4t-cuda --target dev     -t jetpack6-l4t-cuda:dev .
+docker build -f Dockerfile.jp6.l4t-cuda --target runtime -t jetpack6-l4t-cuda:runtime .
+docker build -f Dockerfile.jp6.l4t-jetpack --target dev     -t jetpack6-l4t-jetpack:dev --build-arg LIBS_IMAGE=jetpack6-l4t-cuda:dev .
 ```
 
-`jp6-l4t-cuda` compiles everything from source, which takes hours on an Orin Nano.
+`jetpack6-l4t-cuda` compiles everything from source, which takes hours on an Orin Nano.
 
 ## Usage
 
 ```bash
 # Needs the NVIDIA Container Runtime
-docker run --rm -it --runtime=nvidia ghcr.io/hurdad/jp6-l4t-cuda-dev:latest
+docker run --rm -it --runtime=nvidia ghcr.io/hurdad/jetpack6-l4t-cuda-dev:latest
 ```
 
 ## Testing
 
-`tests/` is a small program that uses every library once: a gRPC call to its own server with generated code, an OpenTelemetry export, Arrow's readers and codecs, and so on. It prints the versions it was built with.
+`tests/` is a small program that uses every library once: gRPC calls to its own server with and without TLS, OpenTelemetry exports of spans, metrics and logs, an S3 request, Arrow's readers, IPC and codecs, and so on. Servers are local, so it needs no network. It prints the versions it was built with.
 
 ```bash
 docker build -f Dockerfile.jp6.l4t-cuda --target test .           # on the dev image
@@ -74,14 +75,14 @@ docker build -f Dockerfile.jp6.l4t-cuda --target test-runtime .   # and on the r
 docker build -f Dockerfile.jp6.l4t-cuda --target test-libs .      # jemalloc's, Abseil's, Arrow's and OpenTelemetry's own tests; hours
 ```
 
-`docker build` has no GPU, so run the CUDA tests (a kernel, and Arrow's CUDA support) afterwards:
+`docker build` has no GPU, so run the CUDA tests (a kernel, cuFFT, and Arrow's CUDA support) afterwards:
 
 ```bash
-docker build -f Dockerfile.jp6.l4t-cuda --target test -t jp6-l4t-cuda:test .
-docker run --rm --runtime=nvidia jp6-l4t-cuda:test /tests/build/test_cuda
+docker build -f Dockerfile.jp6.l4t-cuda --target test -t jetpack6-l4t-cuda:test .
+docker run --rm --runtime=nvidia jetpack6-l4t-cuda:test /tests/build/test_cuda
 ```
 
-`jp6-l4t-jetpack` has a `test` target too, with `/tests/build/test_tensorrt` for cuDNN and TensorRT. Programs that link TensorRT during `docker build` need `-Wl,--allow-shlib-undefined`: some driver libraries are only there with `--runtime=nvidia`.
+`jetpack6-l4t-jetpack` has `test` and `test-runtime` too, with `/tests/build/test_tensorrt` for cuDNN and TensorRT. Programs that link TensorRT during `docker build` need `-Wl,--allow-shlib-undefined`: some driver libraries are only there with `--runtime=nvidia`.
 
 ## CI
 

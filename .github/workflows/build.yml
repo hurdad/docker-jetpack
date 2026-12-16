@@ -13,7 +13,7 @@ permissions:
 
 env:
   REGISTRY: ghcr.io/${{ github.repository_owner }}
-  CACHE: ghcr.io/${{ github.repository_owner }}/jp6-l4t-cuda-dev:buildcache
+  CACHE: ghcr.io/${{ github.repository_owner }}/jetpack6-l4t-cuda-dev:buildcache
 
 jobs:
   jp6:
@@ -48,7 +48,7 @@ jobs:
         id: dev
         uses: docker/metadata-action@v5
         with:
-          images: ${{ env.REGISTRY }}/jp6-l4t-cuda-dev
+          images: ${{ env.REGISTRY }}/jetpack6-l4t-cuda-dev
           tags: &tags |
             type=ref,event=branch
             type=semver,pattern={{version}}
@@ -59,7 +59,7 @@ jobs:
         id: runtime
         uses: docker/metadata-action@v5
         with:
-          images: ${{ env.REGISTRY }}/jp6-l4t-cuda-runtime
+          images: ${{ env.REGISTRY }}/jetpack6-l4t-cuda-runtime
           tags: *tags
 
       - name: Build dev
@@ -85,28 +85,46 @@ jobs:
           labels: ${{ steps.runtime.outputs.labels }}
           cache-from: type=registry,ref=${{ env.CACHE }}
 
-      - name: Tags for jp6-l4t-jetpack
-        id: full
+      - name: Tags for jetpack6-l4t-jetpack
+        id: jetpack_dev
         uses: docker/metadata-action@v5
         with:
-          images: ${{ env.REGISTRY }}/jp6-l4t-jetpack-dev
+          images: ${{ env.REGISTRY }}/jetpack6-l4t-jetpack-dev
           tags: *tags
 
-      - name: Test jp6-l4t-jetpack
+      - name: Tags for jetpack6-l4t-jetpack runtime
+        id: jetpack_runtime
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.REGISTRY }}/jetpack6-l4t-jetpack-runtime
+          tags: *tags
+
+      - name: Test jetpack6-l4t-jetpack
         uses: docker/build-push-action@v6
         with:
           context: .
           file: Dockerfile.jp6.l4t-jetpack
-          target: test
-          build-args: LIBS_IMAGE=${{ env.REGISTRY }}/jp6-l4t-cuda-dev@${{ steps.build_dev.outputs.digest }}
+          target: test-runtime  # runs "test" first
+          build-args: LIBS_IMAGE=${{ env.REGISTRY }}/jetpack6-l4t-cuda-dev@${{ steps.build_dev.outputs.digest }}
 
-      - name: Build jp6-l4t-jetpack
+      - name: Build jetpack6-l4t-jetpack dev
         uses: docker/build-push-action@v6
         with:
           context: .
           file: Dockerfile.jp6.l4t-jetpack
           target: dev
-          build-args: LIBS_IMAGE=${{ env.REGISTRY }}/jp6-l4t-cuda-dev@${{ steps.build_dev.outputs.digest }}
+          build-args: LIBS_IMAGE=${{ env.REGISTRY }}/jetpack6-l4t-cuda-dev@${{ steps.build_dev.outputs.digest }}
           push: true
-          tags: ${{ steps.full.outputs.tags }}
-          labels: ${{ steps.full.outputs.labels }}
+          tags: ${{ steps.jetpack_dev.outputs.tags }}
+          labels: ${{ steps.jetpack_dev.outputs.labels }}
+
+      - name: Build jetpack6-l4t-jetpack runtime
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: Dockerfile.jp6.l4t-jetpack
+          target: runtime
+          build-args: LIBS_IMAGE=${{ env.REGISTRY }}/jetpack6-l4t-cuda-dev@${{ steps.build_dev.outputs.digest }}
+          push: true
+          tags: ${{ steps.jetpack_runtime.outputs.tags }}
+          labels: ${{ steps.jetpack_runtime.outputs.labels }}

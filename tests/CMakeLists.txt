@@ -11,6 +11,7 @@ find_package(ArrowS3 REQUIRED)
 find_package(Protobuf CONFIG REQUIRED)
 find_package(gRPC REQUIRED)
 find_package(opentelemetry-cpp REQUIRED)
+find_package(OpenSSL REQUIRED)
 find_package(spdlog REQUIRED)
 find_package(yaml-cpp REQUIRED)
 find_package(GTest REQUIRED)
@@ -36,10 +37,15 @@ target_link_libraries(test_libs PRIVATE
   GTest::gtest_main
   PkgConfig::FFTW
   gRPC::grpc++
+  gRPC::grpc++_reflection
   opentelemetry-cpp::otlp_grpc_exporter
   opentelemetry-cpp::otlp_grpc_log_record_exporter
   opentelemetry-cpp::otlp_grpc_metrics_exporter
   opentelemetry-cpp::otlp_http_exporter
+  opentelemetry-cpp::logs
+  opentelemetry-cpp::metrics
+  opentelemetry-cpp::trace
+  OpenSSL::Crypto
   protobuf::libprotobuf
   spdlog::spdlog
   yaml-cpp
@@ -48,14 +54,14 @@ target_link_libraries(test_libs PRIVATE
 # Needs a GPU to run, so docker build only compiles it.
 set(CMAKE_CUDA_ARCHITECTURES 87)  # Orin
 enable_language(CUDA)
+find_package(CUDAToolkit REQUIRED)
 add_library(kernel STATIC double_all.cu)
 add_executable(test_cuda test_cuda.cc)
-target_link_libraries(test_cuda PRIVATE kernel ArrowCUDA::arrow_cuda_shared Arrow::arrow_shared GTest::gtest_main)
+target_link_libraries(test_cuda PRIVATE kernel CUDA::cufft ArrowCUDA::arrow_cuda_shared Arrow::arrow_shared GTest::gtest_main)
 
 # Needs a GPU too. Only the full JetPack image has these.
 option(WITH_TENSORRT "Test cuDNN and TensorRT" OFF)
 if(WITH_TENSORRT)
-  find_package(CUDAToolkit REQUIRED)
   add_executable(test_tensorrt test_tensorrt.cc)
   target_link_libraries(test_tensorrt PRIVATE nvinfer cudnn CUDA::cudart GTest::gtest_main)
   # TensorRT uses driver libraries that are only there with --runtime=nvidia, so not during docker build.
