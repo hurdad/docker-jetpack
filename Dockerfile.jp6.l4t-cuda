@@ -12,7 +12,7 @@ ENV DEBIAN_FRONTEND=noninteractive
 # CMake comes from Kitware: Ubuntu 22.04's 3.22 is too old for some of the libraries.
 #
 # Change to pick up Ubuntu's latest updates. Everything after it is rebuilt.
-ARG APT_DATE=2026-12-15
+ARG APT_DATE=2026-12-16
 RUN echo "apt as of ${APT_DATE}" && apt-get update && apt-get upgrade -y && apt-get install -y --no-install-recommends \
     ca-certificates curl gnupg && \
     curl -fsSL https://apt.kitware.com/keys/kitware-archive-latest.asc \
@@ -163,10 +163,13 @@ RUN curl -fsSL https://github.com/protocolbuffers/protobuf/releases/download/v35
 # -------------------------
 # gRPC v1.83.2
 # -------------------------
-# Submodules without their own submodules: gRPC does not need those.
+# Submodules without their own submodules: gRPC does not need those. c-ares is newer than the one
+# gRPC 1.83.2 comes with, for CVE-2026-69184 and CVE-2026-69186. gRPC itself has that from 1.86 on.
 RUN git clone --depth 1 --branch v1.83.2 https://github.com/grpc/grpc.git && \
     cd grpc && \
     git submodule update --init --depth 1 && \
+    git -C third_party/cares/cares fetch --depth 1 origin tag v1.34.9 && \
+    git -C third_party/cares/cares checkout -q v1.34.9 && \
     mkdir -p cmake/build && cd cmake/build && \
     cmake ../.. -GNinja \
       -DgRPC_INSTALL=ON \
@@ -184,10 +187,10 @@ RUN git clone --depth 1 --branch v1.83.2 https://github.com/grpc/grpc.git && \
     rm -rf /opt/build/grpc
 
 # -------------------------
-# AWS SDK for C++ 1.11.778 (Arrow S3 dependency)
+# AWS SDK for C++ 1.11.951 (Arrow S3 dependency)
 # Build only the S3-required components to keep image size down
 # -------------------------
-RUN git clone --depth 1 --branch 1.11.778 https://github.com/aws/aws-sdk-cpp.git && \
+RUN git clone --depth 1 --branch 1.11.951 https://github.com/aws/aws-sdk-cpp.git && \
     cd aws-sdk-cpp && \
     git submodule update --init --recursive --depth 1 && \
     mkdir build && cd build && \
@@ -412,8 +415,9 @@ FROM nvcr.io/nvidia/l4t-cuda:12.2.12-runtime AS runtime
 ENV DEBIAN_FRONTEND=noninteractive
 
 # The base image has the CUDA libraries; --runtime=nvidia adds the driver.
-# All other shared libs that the built .so files depend on are installed here.
-ARG APT_DATE=2026-12-15
+# All other shared libs that the built .so files depend on are installed here. The base also has C
+# headers, which nothing needs here.
+ARG APT_DATE=2026-12-16
 RUN echo "apt as of ${APT_DATE}" && apt-get update && apt-get upgrade -y && apt-get install -y --no-install-recommends \
     libstdc++6 \
     ca-certificates \
@@ -428,6 +432,7 @@ RUN echo "apt as of ${APT_DATE}" && apt-get update && apt-get upgrade -y && apt-
     libcurl4 \
     libfftw3-single3 \
     libyaml-cpp0.7 && \
+    apt-get purge -y linux-libc-dev && \
     rm -rf /var/lib/apt/lists/*
 
 # Copy only runtime artifacts

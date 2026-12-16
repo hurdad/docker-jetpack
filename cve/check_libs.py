@@ -25,13 +25,14 @@ LIBRARIES = {
     "abseil/abseil-cpp": (r"abseil-cpp/archive/refs/tags/([\d.]+)\.tar", "{}"),
     "protocolbuffers/protobuf": (r"protobuf/releases/download/v([\d.]+)/", "v{}"),
     "grpc/grpc": (r"--branch v([\d.]+) https://github.com/grpc/grpc", "v{}"),
+    "c-ares/c-ares": (r"cares fetch --depth 1 origin tag v([\d.]+)", "v{}"),  # replaces gRPC's
     "aws/aws-sdk-cpp": (r"--branch ([\d.]+) https://github.com/aws/aws-sdk-cpp", "{}"),
     "xtensor-stack/xsimd": (r"xsimd/archive/refs/tags/([\d.]+)\.tar", "{}"),
     "apache/arrow": (r"apache-arrow-([\d.]+)\.tar", "apache-arrow-{}"),
     "open-telemetry/opentelemetry-cpp": (r"--branch v([\d.]+) https://github.com/open-telemetry", "v{}"),
 }
 # The submodules that end up in the images. gRPC gets the rest from us or from Ubuntu.
-GRPC_SUBMODULES = ("third_party/cares/cares", "third_party/re2")
+GRPC_SUBMODULES = ("third_party/re2",)
 # s2n and aws-c-cal use Ubuntu's OpenSSL instead.
 AWS_NOT_USED = ("crt/aws-lc",)
 

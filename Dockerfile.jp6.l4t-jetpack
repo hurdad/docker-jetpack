@@ -12,7 +12,7 @@ FROM ${LIBS_IMAGE} AS libs
 FROM nvcr.io/nvidia/l4t-jetpack:r36.4.0 AS builder
 ENV DEBIAN_FRONTEND=noninteractive
 # Change to pick up Ubuntu's latest updates.
-ARG APT_DATE=2026-12-15
+ARG APT_DATE=2026-12-16
 COPY --from=libs /usr/share/keyrings/kitware-archive-keyring.gpg /usr/share/keyrings/
 COPY --from=libs /etc/apt/sources.list.d/kitware.list /etc/apt/sources.list.d/
 RUN echo "apt as of ${APT_DATE}" && apt-get update && apt-get upgrade -y && apt-get install -y --no-install-recommends \
@@ -72,7 +72,7 @@ RUN mkdir -p /out/nvidia && cd /usr/lib/aarch64-linux-gnu && \
 
 FROM nvcr.io/nvidia/l4t-cuda:12.6.11-runtime AS runtime
 ENV DEBIAN_FRONTEND=noninteractive
-ARG APT_DATE=2026-12-15
+ARG APT_DATE=2026-12-16
 RUN echo "apt as of ${APT_DATE}" && apt-get update && apt-get upgrade -y && apt-get install -y --no-install-recommends \
     libstdc++6 \
     ca-certificates \
