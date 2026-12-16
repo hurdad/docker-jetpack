@@ -13,10 +13,7 @@ find_package(gRPC REQUIRED)
 find_package(opentelemetry-cpp REQUIRED)
 find_package(OpenSSL REQUIRED)
 find_package(spdlog REQUIRED)
-find_package(yaml-cpp REQUIRED)
 find_package(GTest REQUIRED)
-find_package(PkgConfig REQUIRED)
-pkg_check_modules(FFTW REQUIRED IMPORTED_TARGET fftw3f)
 
 # The code generators are part of what is tested.
 find_program(PROTOC protoc REQUIRED)
@@ -35,7 +32,6 @@ target_link_libraries(test_libs PRIVATE
   Arrow::arrow_shared
   ArrowS3::arrow_s3_shared
   GTest::gtest_main
-  PkgConfig::FFTW
   gRPC::grpc++
   gRPC::grpc++_reflection
   opentelemetry-cpp::otlp_grpc_exporter
@@ -48,7 +44,6 @@ target_link_libraries(test_libs PRIVATE
   OpenSSL::Crypto
   protobuf::libprotobuf
   spdlog::spdlog
-  yaml-cpp
   ${AWSSDK_LINK_LIBRARIES})
 
 # Needs a GPU to run, so docker build only compiles it.

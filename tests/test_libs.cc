@@ -8,7 +8,6 @@
 #include <arrow/json/api.h>
 #include <arrow/util/compression.h>
 #include <arpa/inet.h>
-#include <fftw3.h>
 #include <grpcpp/ext/proto_server_reflection_plugin.h>
 #include <grpcpp/generic/async_generic_service.h>
 #include <grpcpp/grpcpp.h>
@@ -39,7 +38,6 @@
 #include <spdlog/spdlog.h>
 #include <sys/socket.h>
 #include <unistd.h>
-#include <yaml-cpp/yaml.h>
 
 #include <aws/core/Aws.h>
 #include <aws/core/VersionConfig.h>
@@ -70,7 +68,7 @@ TEST(Versions, Print) {
             << "\nProtobuf " << GOOGLE_PROTOBUF_VERSION << "\nOpenTelemetry "
             << OPENTELEMETRY_VERSION << "\nspdlog " << SPDLOG_VER_MAJOR << '.' << SPDLOG_VER_MINOR
             << '.' << SPDLOG_VER_PATCH << "\nfmt " << FMT_VERSION << "\njemalloc "
-            << JEMALLOC_VERSION << "\nFFTW " << fftwf_version;
+            << JEMALLOC_VERSION;
   std::cout << "\nAWS SDK " << AWS_SDK_VERSION_STRING;
   std::cout << std::endl;
 }
@@ -395,18 +393,6 @@ TEST(Spdlog, FormatsWithFmt) {
   log.flush();
   EXPECT_EQ(out.str(), "1.2 MHz\n");
 }
-
-TEST(Fftw, AConstantHasAllItsEnergyInBin0) {
-  fftwf_complex data[8];
-  fftwf_plan plan = fftwf_plan_dft_1d(8, data, data, FFTW_FORWARD, FFTW_ESTIMATE);
-  for (auto& v : data) v[0] = 1, v[1] = 0;
-  fftwf_execute(plan);
-  EXPECT_FLOAT_EQ(data[0][0], 8);
-  EXPECT_FLOAT_EQ(data[1][0], 0);
-  fftwf_destroy_plan(plan);
-}
-
-TEST(YamlCpp, Parses) { EXPECT_EQ(YAML::Load("a: [1, 2]")["a"][1].as<int>(), 2); }
 
 size_t Allocated() {
   size_t epoch = 1;

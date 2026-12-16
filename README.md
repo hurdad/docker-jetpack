@@ -20,7 +20,7 @@ Without a GPU, use plain `ubuntu:26.04` instead: its own packages are recent eno
 
 | Library | Version | Notes |
 |---|---|---|
-| [jemalloc](https://github.com/jemalloc/jemalloc) | 5.4.0 | Preloaded in `runtime`, only installed in `dev` |
+| [jemalloc](https://github.com/jemalloc/jemalloc) | 5.4.0 | Not preloaded: link it, or set `LD_PRELOAD=/usr/local/lib/libjemalloc.so` |
 | [fmt](https://github.com/fmtlib/fmt) | 12.2.1 | |
 | [spdlog](https://github.com/gabime/spdlog) | 1.17.0 | Uses fmt |
 | [Abseil](https://github.com/abseil/abseil-cpp) | 20250512.1 | |
@@ -30,8 +30,9 @@ Without a GPU, use plain `ubuntu:26.04` instead: its own packages are recent eno
 | [xsimd](https://github.com/xtensor-stack/xsimd) | 14.2.0 | Header-only. For Arrow |
 | [Apache Arrow](https://github.com/apache/arrow) | 26.0.1 | With S3, CUDA, CSV and JSON. No Compute or Dataset |
 | [OpenTelemetry C++](https://github.com/open-telemetry/opentelemetry-cpp) | 1.30.0 | OTLP over gRPC and HTTP |
-| FFTW, yaml-cpp | 3.3.8, 0.7 | Ubuntu's. `runtime` has only single-precision FFTW |
 | [GoogleTest](https://github.com/google/googletest) | 1.18.0 | `dev` only |
+
+What Ubuntu 22.04 has in a good enough version is left to the images built on these: `libfftw3-dev`, `libyaml-cpp-dev` and so on.
 
 ### Choosing versions
 
@@ -103,4 +104,4 @@ Kernel headers are left out: no kernel runs from an image. CVEs without a fix ar
 
 ## License
 
-The files in this repository are under the [Apache License 2.0](LICENSE). The images also contain software under other licenses, among them NVIDIA's for CUDA, cuDNN and TensorRT (`/NGC-DL-CONTAINER-LICENSE` in the l4t-cuda images) and the GPL for FFTW.
+The files in this repository are under the [Apache License 2.0](LICENSE). The images also contain software under other licenses, among them NVIDIA's for CUDA, cuDNN and TensorRT (`/NGC-DL-CONTAINER-LICENSE` in the l4t-cuda images) and those of Ubuntu's packages (`/usr/share/doc`).

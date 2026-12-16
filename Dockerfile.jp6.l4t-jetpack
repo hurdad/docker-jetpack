@@ -32,9 +32,7 @@ RUN echo "apt as of ${APT_DATE}" && apt-get update && apt-get upgrade -y && apt-
     libbrotli-dev \
     libbz2-dev \
     libutf8proc-dev \
-    libcurl4-openssl-dev \
-    libfftw3-dev \
-    libyaml-cpp-dev && \
+    libcurl4-openssl-dev && \
     rm -rf /var/lib/apt/lists/*
 
 # The compiler the libraries were built with.
@@ -84,15 +82,11 @@ RUN echo "apt as of ${APT_DATE}" && apt-get update && apt-get upgrade -y && apt-
     libbrotli1 \
     libbz2-1.0 \
     libutf8proc2 \
-    libcurl4 \
-    libfftw3-single3 \
-    libyaml-cpp0.7 && \
+    libcurl4 && \
     rm -rf /var/lib/apt/lists/*
 COPY --from=runtime-libs /out/nvidia/ /usr/lib/aarch64-linux-gnu/
 COPY --from=runtime-libs /out/local/ /usr/local/lib/
 RUN ldconfig
-ENV LD_PRELOAD=/usr/local/lib/libjemalloc.so
-ENV MALLOC_CONF=background_thread:true,metadata_thp:auto,dirty_decay_ms:5000,muzzy_decay_ms:5000,narenas:4
 ENV LD_LIBRARY_PATH=/usr/local/lib:/usr/local/cuda/lib64
 WORKDIR /app
 CMD ["/bin/bash"]

@@ -41,9 +41,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libbrotli-dev \
     libbz2-dev \
     libutf8proc-dev \
-    libcurl4-openssl-dev \
-    libfftw3-dev \
-    libyaml-cpp-dev && \
+    libcurl4-openssl-dev && \
     rm -rf /var/lib/apt/lists/*
 
 # CUDA_HOME: set here so child layers see it
@@ -390,8 +388,6 @@ RUN git clone https://github.com/open-telemetry/opentelemetry-cpp.git && \
 # =========================
 FROM builder AS dev
 
-# jemalloc is installed but not preloaded: it would also go into compilers, tests and sanitizers.
-# The runtime image preloads it.
 ENV LD_LIBRARY_PATH=/usr/local/lib:$CUDA_HOME/lib64
 
 RUN rm -rf /opt/build && ldconfig
@@ -429,9 +425,7 @@ RUN echo "apt as of ${APT_DATE}" && apt-get update && apt-get upgrade -y && apt-
     libbrotli1 \
     libbz2-1.0 \
     libutf8proc2 \
-    libcurl4 \
-    libfftw3-single3 \
-    libyaml-cpp0.7 && \
+    libcurl4 && \
     apt-get purge -y linux-libc-dev && \
     rm -rf /var/lib/apt/lists/*
 
@@ -439,9 +433,6 @@ RUN echo "apt as of ${APT_DATE}" && apt-get update && apt-get upgrade -y && apt-
 COPY --from=runtime-libs /usr/local/lib /usr/local/lib
 RUN ldconfig
 
-# jemalloc tuning
-ENV LD_PRELOAD=/usr/local/lib/libjemalloc.so
-ENV MALLOC_CONF=background_thread:true,metadata_thp:auto,dirty_decay_ms:5000,muzzy_decay_ms:5000,narenas:4
 ENV LD_LIBRARY_PATH=/usr/local/lib:/usr/local/cuda/lib64
 
 WORKDIR /app
