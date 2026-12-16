@@ -1,0 +1,60 @@
+name: CVE Scan
+
+# Fails, and so turns the badge red, if a published image has a high or critical CVE that an update
+# would fix, or a library we compile has any known CVE.
+on:
+  schedule:
+    - cron: "17 6 * * 1"
+  workflow_run:
+    workflows: ["Build Docker Images"]
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  TRIVY: aquasec/trivy@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d148f41166f2040499768fb  # 0.76.2
+
+jobs:
+  packages:
+    name: Ubuntu packages (${{ matrix.image }})
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        image:
+          - jetpack6-l4t-cuda-dev
+          - jetpack6-l4t-cuda-runtime
+          - jetpack6-l4t-jetpack-dev
+          - jetpack6-l4t-jetpack-runtime
+    steps:
+      - uses: actions/checkout@v4
+      - name: Scan
+        run: |
+          docker run --rm -v "$PWD/cve:/cve:ro" -v "$RUNNER_TEMP:/out" "$TRIVY" image \
+            --image-src remote --platform linux/arm64 --timeout 30m \
+            --scanners vuln --ignore-policy /cve/ignore.rego --format json --output /out/all.json \
+            "ghcr.io/${{ github.repository_owner }}/${{ matrix.image }}:latest"
+      - name: Report
+        run: |
+          jq -r --arg image '${{ matrix.image }}' '
+            [.Results[].Vulnerabilities // [] | .[]] as $all
+            | [$all[] | select((.Severity == "HIGH" or .Severity == "CRITICAL") and .FixedVersion)] as $bad
+            | "### \($image)", "\($all | map(.VulnerabilityID) | unique | length) CVEs, of which \($bad | map(.VulnerabilityID) | unique | length) high or critical with a fix", "",
+              "| CVE | Severity | Package | Installed | Fixed in |", "|---|---|---|---|---|",
+              ($bad[] | "| \(.VulnerabilityID) | \(.Severity) | \(.PkgName) | \(.InstalledVersion) | \(.FixedVersion) |")
+            ' "$RUNNER_TEMP/all.json" | tee -a "$GITHUB_STEP_SUMMARY"
+          jq -e '[.Results[].Vulnerabilities // [] | .[] | select((.Severity == "HIGH" or .Severity == "CRITICAL") and .FixedVersion)] == []' "$RUNNER_TEMP/all.json"
+
+  libraries:
+    name: Compiled libraries
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Look up in OSV
+        run: |
+          set -o pipefail
+          python3 cve/check_libs.py | tee -a "$GITHUB_STEP_SUMMARY"

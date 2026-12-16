@@ -1,5 +1,8 @@
 # docker-jetpack
 
+[![Build Docker Images](https://github.com/hurdad/docker-jetpack/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/hurdad/docker-jetpack/actions/workflows/build.yml)
+[![CVE Scan](https://github.com/hurdad/docker-jetpack/actions/workflows/cve.yml/badge.svg?branch=main)](https://github.com/hurdad/docker-jetpack/actions/workflows/cve.yml)
+
 Docker base images for the Jetson with a curated set of C++ libraries:
 
 | Image | Base | For |
@@ -87,3 +90,10 @@ docker run --rm --runtime=nvidia jetpack6-l4t-cuda:test /tests/build/test_cuda
 ## CI
 
 The "Build Docker Images" workflow tests the images and pushes them to GHCR. It runs on the self-hosted Jetson (label `jetson6`) for hours, so only for version tags or when started by hand from the Actions page. The CUDA and TensorRT tests are not part of it.
+
+The "CVE Scan" workflow runs every Monday on GitHub's machines and after each build. It fails, and its badge turns red, when:
+
+- a published image has a high or critical CVE in a package that Ubuntu has fixed (the next build picks the fix up, if `APT_DATE` in the Dockerfiles is moved)
+- a library compiled here has any known CVE in [OSV](https://osv.dev), which `cve/check_libs.py` looks up, as scanners don't see those
+
+Kernel headers are left out: no kernel runs from an image. CVEs without a fix are counted in the report only. NVIDIA's own libraries are not covered.
