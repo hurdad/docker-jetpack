@@ -1,15 +1,11 @@
 name: Build Docker Images
 
-# jetpack-arm64-cpu-{dev,runtime} builds on GitHub's arm64 runner, in minutes.
-# jp6-l4t-cuda-{dev,runtime} and, from it, jp6-l4t-jetpack-dev build on the self-hosted Jetson, for hours, so only when started
-# by hand or for a version tag. Pull requests never run there: this repository is public, and the
-# Jetson is a long-lived machine on a private network.
+# Builds on the self-hosted Jetson, for hours, so only when started by hand or for a version tag.
+# Never add a pull_request trigger: this repository is public, and the Jetson is a long-lived machine
+# on a private network.
 on:
   push:
-    branches: [main]
     tags: ["v*"]
-  pull_request:
-    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -17,32 +13,21 @@ permissions:
 
 env:
   REGISTRY: ghcr.io/${{ github.repository_owner }}
+  CACHE: ghcr.io/${{ github.repository_owner }}/jp6-l4t-cuda-dev:buildcache
 
 jobs:
-  build:
-    name: ${{ matrix.variant.name }}
-    strategy:
-      fail-fast: false
-      matrix:
-        variant: >-
-          ${{ fromJSON((github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v'))
-              && '[{"name":"jetpack-arm64-cpu","dockerfile":"Dockerfile","runner":"ubuntu-24.04-arm"},
-                   {"name":"jp6-l4t-cuda","dockerfile":"Dockerfile.jp6.l4t-cuda","runner":["self-hosted","jetson6"]}]'
-              || '[{"name":"jetpack-arm64-cpu","dockerfile":"Dockerfile","runner":"ubuntu-24.04-arm"}]') }}
-    runs-on: ${{ matrix.variant.runner }}
+  jp6:
+    runs-on: [self-hosted, jetson6]
     timeout-minutes: 1200
     permissions:
       contents: read
       packages: write
-    env:
-      CACHE: ghcr.io/${{ github.repository_owner }}/${{ matrix.variant.name }}-dev:buildcache
 
     steps:
       - uses: actions/checkout@v4
       - uses: docker/setup-buildx-action@v3
 
       - name: Log in to GHCR
-        if: github.event_name != 'pull_request'
         uses: docker/login-action@v3
         with:
           registry: ghcr.io
@@ -54,19 +39,18 @@ jobs:
         uses: docker/build-push-action@v6
         with:
           context: .
-          file: ${{ matrix.variant.dockerfile }}
+          file: Dockerfile.jp6.l4t-cuda
           target: test-runtime  # runs "test" first
           cache-from: type=registry,ref=${{ env.CACHE }}
-          cache-to: ${{ github.event_name != 'pull_request' && format('type=registry,ref={0},mode=max', env.CACHE) || '' }}
+          cache-to: type=registry,ref=${{ env.CACHE }},mode=max
 
       - name: Tags for dev
         id: dev
         uses: docker/metadata-action@v5
         with:
-          images: ${{ env.REGISTRY }}/${{ matrix.variant.name }}-dev
+          images: ${{ env.REGISTRY }}/jp6-l4t-cuda-dev
           tags: &tags |
             type=ref,event=branch
-            type=ref,event=pr
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
             type=raw,value=latest,enable={{is_default_branch}}
@@ -75,7 +59,7 @@ jobs:
         id: runtime
         uses: docker/metadata-action@v5
         with:
-          images: ${{ env.REGISTRY }}/${{ matrix.variant.name }}-runtime
+          images: ${{ env.REGISTRY }}/jp6-l4t-cuda-runtime
           tags: *tags
 
       - name: Build dev
@@ -83,9 +67,9 @@ jobs:
         uses: docker/build-push-action@v6
         with:
           context: .
-          file: ${{ matrix.variant.dockerfile }}
+          file: Dockerfile.jp6.l4t-cuda
           target: dev
-          push: ${{ github.event_name != 'pull_request' }}
+          push: true
           tags: ${{ steps.dev.outputs.tags }}
           labels: ${{ steps.dev.outputs.labels }}
           cache-from: type=registry,ref=${{ env.CACHE }}
@@ -94,23 +78,21 @@ jobs:
         uses: docker/build-push-action@v6
         with:
           context: .
-          file: ${{ matrix.variant.dockerfile }}
+          file: Dockerfile.jp6.l4t-cuda
           target: runtime
-          push: ${{ github.event_name != 'pull_request' }}
+          push: true
           tags: ${{ steps.runtime.outputs.tags }}
           labels: ${{ steps.runtime.outputs.labels }}
           cache-from: type=registry,ref=${{ env.CACHE }}
 
       - name: Tags for jp6-l4t-jetpack
         id: full
-        if: matrix.variant.name == 'jp6-l4t-cuda'
         uses: docker/metadata-action@v5
         with:
           images: ${{ env.REGISTRY }}/jp6-l4t-jetpack-dev
           tags: *tags
 
       - name: Test jp6-l4t-jetpack
-        if: matrix.variant.name == 'jp6-l4t-cuda'
         uses: docker/build-push-action@v6
         with:
           context: .
@@ -119,7 +101,6 @@ jobs:
           build-args: LIBS_IMAGE=${{ env.REGISTRY }}/jp6-l4t-cuda-dev@${{ steps.build_dev.outputs.digest }}
 
       - name: Build jp6-l4t-jetpack
-        if: matrix.variant.name == 'jp6-l4t-cuda'
         uses: docker/build-push-action@v6
         with:
           context: .

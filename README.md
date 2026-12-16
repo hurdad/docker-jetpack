@@ -1,22 +1,19 @@
 # docker-jetpack
 
-Docker base images for arm64 and the Jetson with a curated set of C++ libraries:
+Docker base images for the Jetson with a curated set of C++ libraries:
 
 | Image | Base | For |
 |---|---|---|
 | `jp6-l4t-cuda-{dev,runtime}` | `l4t-cuda:12.2.12` (JetPack 6, Ubuntu 22.04, CUDA 12.2) | Jetson, GPU |
 | `jp6-l4t-jetpack-dev` | `l4t-jetpack:r36.4.0` (JetPack 6.1 and later, CUDA 12.6, cuDNN, TensorRT, VPI) | Neural networks. Very large |
-| `jetpack-arm64-cpu-{dev,runtime}` | `ubuntu:26.04` | arm64 without a GPU |
 
 `dev` has build tools and headers, `runtime` only shared libraries.
 
-The Jetson images and their Dockerfiles are named after the JetPack release and NVIDIA's base image: `Dockerfile.jp6.l4t-cuda` is JetPack 6 on `l4t-cuda`. That base has no cuDNN, TensorRT or VPI; `l4t-jetpack` does, and gets the same libraries copied in. The cpu image does not depend on JetPack.
+The Jetson images and their Dockerfiles are named after the JetPack release and NVIDIA's base image: `Dockerfile.jp6.l4t-cuda` is JetPack 6 on `l4t-cuda`. That base has no cuDNN, TensorRT or VPI; `l4t-jetpack` does, and gets the same libraries copied in.
 
 ## Libraries
 
-The cpu image takes everything from packages: Ubuntu's, and Apache's for Arrow 26.0.1 with S3. It has gRPC 1.51, Protobuf 3.21, OpenTelemetry 1.23 and spdlog 1.15, and no AWS SDK of its own. Messages are compatible between the two images; generated code and binaries are not.
-
-The Jetson images have their own, because Ubuntu 22.04's are missing or too old:
+Without a GPU, use plain `ubuntu:26.04` instead: its own packages are recent enough. Here they are built from source, because Ubuntu 22.04's are missing or too old:
 
 | Library | Version | Notes |
 |---|---|---|
@@ -46,8 +43,6 @@ The Jetson images have their own, because Ubuntu 22.04's are missing or too old:
 docker pull ghcr.io/hurdad/jp6-l4t-cuda-dev:latest
 docker pull ghcr.io/hurdad/jp6-l4t-cuda-runtime:latest
 docker pull ghcr.io/hurdad/jp6-l4t-jetpack-dev:latest
-docker pull ghcr.io/hurdad/jetpack-arm64-cpu-dev:latest
-docker pull ghcr.io/hurdad/jetpack-arm64-cpu-runtime:latest
 ```
 
 ## Build locally
@@ -58,10 +53,9 @@ On an arm64 machine. For `jp6-l4t-cuda`, `--build-arg JOBS=` sets the parallel c
 docker build -f Dockerfile.jp6.l4t-cuda --target dev     -t jp6-l4t-cuda:dev .
 docker build -f Dockerfile.jp6.l4t-cuda --target runtime -t jp6-l4t-cuda:runtime .
 docker build -f Dockerfile.jp6.l4t-jetpack --target dev     -t jp6-l4t-jetpack:dev --build-arg LIBS_IMAGE=jp6-l4t-cuda:dev .
-docker build -f Dockerfile --target dev             -t jetpack-arm64-cpu:dev .
 ```
 
-The cuda image compiles everything from source, which takes hours on an Orin Nano; the cpu image takes minutes and also builds on x86.
+`jp6-l4t-cuda` compiles everything from source, which takes hours on an Orin Nano.
 
 ## Usage
 
@@ -89,13 +83,6 @@ docker run --rm --runtime=nvidia jp6-l4t-cuda:test /tests/build/test_cuda
 
 `jp6-l4t-jetpack` has a `test` target too, with `/tests/build/test_tensorrt` for cuDNN and TensorRT. Programs that link TensorRT during `docker build` need `-Wl,--allow-shlib-undefined`: some driver libraries are only there with `--runtime=nvidia`.
 
-The cpu image has `test` and `test-runtime` as well.
-
 ## CI
 
-GitHub Actions tests the images and pushes them to GHCR:
-
-| Image | Runs on | When |
-|---|---|---|
-| cpu | GitHub's arm64 runner | Every push to `main`, and version tags. Pull requests are tested, not pushed |
-| l4t-cuda, l4t-jetpack | Self-hosted Jetson, label `jetson6` | Version tags, or started by hand from the Actions page. Takes hours |
+The "Build Docker Images" workflow tests the images and pushes them to GHCR. It runs on the self-hosted Jetson (label `jetson6`) for hours, so only for version tags or when started by hand from the Actions page. The CUDA and TensorRT tests are not part of it.

@@ -23,10 +23,8 @@
 #include <spdlog/spdlog.h>
 #include <yaml-cpp/yaml.h>
 
-#ifdef HAVE_AWSSDK
 #include <aws/core/Aws.h>
 #include <aws/core/VersionConfig.h>
-#endif
 
 #include <cstdlib>
 #include <iostream>
@@ -47,9 +45,7 @@ TEST(Versions, Print) {
             << OPENTELEMETRY_VERSION << "\nspdlog " << SPDLOG_VER_MAJOR << '.' << SPDLOG_VER_MINOR
             << '.' << SPDLOG_VER_PATCH << "\nfmt " << FMT_VERSION << "\njemalloc "
             << JEMALLOC_VERSION << "\nFFTW " << fftwf_version;
-#ifdef HAVE_AWSSDK
   std::cout << "\nAWS SDK " << AWS_SDK_VERSION_STRING;
-#endif
   std::cout << std::endl;
 }
 
@@ -218,12 +214,10 @@ TEST(Jemalloc, IsBehindMalloc) {
   std::free(p);
 }
 
-#ifdef HAVE_AWSSDK
 TEST(AwsSdk, Starts) {
   Aws::SDKOptions options;
   Aws::InitAPI(options);
   Aws::ShutdownAPI(options);
 }
-#endif
 
 }  // namespace

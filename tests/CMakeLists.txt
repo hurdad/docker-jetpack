@@ -4,12 +4,11 @@ project(docker_jetpack_tests CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
+find_package(AWSSDK REQUIRED COMPONENTS s3)
 find_package(Arrow REQUIRED)
+find_package(ArrowCUDA REQUIRED)
 find_package(ArrowS3 REQUIRED)
-find_package(Protobuf CONFIG QUIET)
-if(NOT Protobuf_FOUND)
-  find_package(Protobuf REQUIRED)  # Ubuntu's package has no CMake config
-endif()
+find_package(Protobuf CONFIG REQUIRED)
 find_package(gRPC REQUIRED)
 find_package(opentelemetry-cpp REQUIRED)
 find_package(spdlog REQUIRED)
@@ -43,24 +42,15 @@ target_link_libraries(test_libs PRIVATE
   opentelemetry-cpp::otlp_http_exporter
   protobuf::libprotobuf
   spdlog::spdlog
-  yaml-cpp)
-
-# Only the cuda image has the AWS SDK itself.
-find_package(AWSSDK QUIET COMPONENTS s3)
-if(AWSSDK_FOUND)
-  target_link_libraries(test_libs PRIVATE ${AWSSDK_LINK_LIBRARIES})
-  target_compile_definitions(test_libs PRIVATE HAVE_AWSSDK)
-endif()
+  yaml-cpp
+  ${AWSSDK_LINK_LIBRARIES})
 
 # Needs a GPU to run, so docker build only compiles it.
-find_package(ArrowCUDA QUIET)
-if(ArrowCUDA_FOUND)
-  set(CMAKE_CUDA_ARCHITECTURES 87)  # Orin
-  enable_language(CUDA)
-  add_library(kernel STATIC double_all.cu)
-  add_executable(test_cuda test_cuda.cc)
-  target_link_libraries(test_cuda PRIVATE kernel ArrowCUDA::arrow_cuda_shared Arrow::arrow_shared GTest::gtest_main)
-endif()
+set(CMAKE_CUDA_ARCHITECTURES 87)  # Orin
+enable_language(CUDA)
+add_library(kernel STATIC double_all.cu)
+add_executable(test_cuda test_cuda.cc)
+target_link_libraries(test_cuda PRIVATE kernel ArrowCUDA::arrow_cuda_shared Arrow::arrow_shared GTest::gtest_main)
 
 # Needs a GPU too. Only the full JetPack image has these.
 option(WITH_TENSORRT "Test cuDNN and TensorRT" OFF)
