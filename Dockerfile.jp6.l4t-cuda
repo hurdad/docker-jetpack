@@ -39,6 +39,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libsnappy-dev \
     liblz4-dev \
     libbrotli-dev \
+    libbz2-dev \
     libutf8proc-dev \
     libcurl4-openssl-dev \
     libfftw3-dev \
@@ -73,6 +74,7 @@ RUN curl -fsSL https://github.com/jemalloc/jemalloc/archive/refs/tags/5.4.0.tar.
     cd jemalloc-5.4.0 && \
     ./autogen.sh && \
     ./configure \
+      --with-version=5.4.0-0-g0 \
       --prefix=/usr/local \
       --enable-prof \
       --enable-stats \
@@ -241,6 +243,7 @@ RUN curl -fsSL https://archive.apache.org/dist/arrow/arrow-26.0.1/apache-arrow-2
       -DARROW_WITH_SNAPPY=ON \
       -DARROW_WITH_LZ4=ON \
       -DARROW_WITH_BROTLI=ON \
+      -DARROW_WITH_BZ2=ON \
       -DARROW_BUILD_TESTS=OFF \
       -DARROW_FLIGHT=OFF \
       -DARROW_CSV=ON \
@@ -348,6 +351,7 @@ RUN curl -fsSL https://archive.apache.org/dist/arrow/arrow-26.0.1/apache-arrow-2
       -DARROW_WITH_SNAPPY=ON \
       -DARROW_WITH_LZ4=ON \
       -DARROW_WITH_BROTLI=ON \
+      -DARROW_WITH_BZ2=ON \
       -DARROW_SIMD_LEVEL=NEON \
       -DARROW_CUDA=OFF \
       -DARROW_BUILD_TESTS=ON \
@@ -419,6 +423,7 @@ RUN echo "apt as of ${APT_DATE}" && apt-get update && apt-get upgrade -y && apt-
     libsnappy1v5 \
     liblz4-1 \
     libbrotli1 \
+    libbz2-1.0 \
     libutf8proc2 \
     libcurl4 \
     libfftw3-single3 \

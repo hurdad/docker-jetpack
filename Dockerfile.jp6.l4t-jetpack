@@ -30,6 +30,7 @@ RUN echo "apt as of ${APT_DATE}" && apt-get update && apt-get upgrade -y && apt-
     libsnappy-dev \
     liblz4-dev \
     libbrotli-dev \
+    libbz2-dev \
     libutf8proc-dev \
     libcurl4-openssl-dev \
     libfftw3-dev \
@@ -81,6 +82,7 @@ RUN echo "apt as of ${APT_DATE}" && apt-get update && apt-get upgrade -y && apt-
     libsnappy1v5 \
     liblz4-1 \
     libbrotli1 \
+    libbz2-1.0 \
     libutf8proc2 \
     libcurl4 \
     libfftw3-single3 \

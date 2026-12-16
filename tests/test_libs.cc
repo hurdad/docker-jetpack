@@ -101,7 +101,8 @@ TEST(Arrow, ReadsJson) {
 TEST(Arrow, Compresses) {
   const std::string in(10000, 'x');
   for (auto type : {arrow::Compression::GZIP, arrow::Compression::ZSTD, arrow::Compression::SNAPPY,
-                    arrow::Compression::LZ4_FRAME, arrow::Compression::BROTLI}) {
+                    arrow::Compression::LZ4_FRAME, arrow::Compression::BROTLI,
+                    arrow::Compression::BZ2}) {
     auto made = arrow::util::Codec::Create(type);
     ASSERT_TRUE(made.ok()) << made.status();
     auto& codec = **made;
