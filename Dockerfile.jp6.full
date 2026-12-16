@@ -1,0 +1,62 @@
+# JetPack 6.1 and later (L4T r36.4), Ubuntu 22.04, with everything NVIDIA ships: CUDA 12.6, cuDNN,
+# TensorRT, VPI. For modules that run neural networks; the rest use the much smaller
+# Dockerfile.jp6.l4tcuda.
+#
+# The libraries are copied from that image, so build its "dev" first. They work here unchanged: same
+# Ubuntu, and only Arrow uses CUDA, through the driver.
+#
+#   docker build -f Dockerfile.jp6.full --build-arg LIBS_IMAGE=jp6-l4tcuda:dev --target dev -t jp6-full:dev .
+ARG LIBS_IMAGE=ghcr.io/hurdad/jp6-l4tcuda-dev:latest
+FROM ${LIBS_IMAGE} AS libs
+
+FROM nvcr.io/nvidia/l4t-jetpack:r36.4.0 AS builder
+ENV DEBIAN_FRONTEND=noninteractive
+# Change to pick up Ubuntu's latest updates.
+ARG APT_DATE=2026-12-15
+COPY --from=libs /usr/share/keyrings/kitware-archive-keyring.gpg /usr/share/keyrings/
+COPY --from=libs /etc/apt/sources.list.d/kitware.list /etc/apt/sources.list.d/
+RUN echo "apt as of ${APT_DATE}" && apt-get update && apt-get upgrade -y && apt-get install -y --no-install-recommends \
+    build-essential \
+    g++-12 \
+    cmake \
+    ninja-build \
+    git \
+    pkg-config \
+    curl \
+    ca-certificates \
+    libssl-dev \
+    zlib1g-dev \
+    libzstd-dev \
+    libsnappy-dev \
+    liblz4-dev \
+    libbrotli-dev \
+    libutf8proc-dev \
+    libcurl4-openssl-dev \
+    libfftw3-dev \
+    libyaml-cpp-dev && \
+    rm -rf /var/lib/apt/lists/*
+
+# The compiler the libraries were built with.
+RUN for tool in gcc g++ cpp; do \
+      update-alternatives --install /usr/bin/$tool $tool /usr/bin/$tool-12 100; \
+    done && \
+    update-alternatives --install /usr/bin/cc cc /usr/bin/gcc-12 100 && \
+    update-alternatives --install /usr/bin/c++ c++ /usr/bin/g++-12 100
+ENV CUDAHOSTCXX=/usr/bin/g++-12
+
+COPY --from=libs /usr/local/bin /usr/local/bin
+COPY --from=libs /usr/local/include /usr/local/include
+COPY --from=libs /usr/local/lib /usr/local/lib
+COPY --from=libs /usr/local/share /usr/local/share
+ENV LD_LIBRARY_PATH=/usr/local/lib:/usr/local/cuda/lib64
+RUN ldconfig
+
+FROM builder AS test
+COPY tests/ /tests/
+RUN cmake -S /tests -B /tests/build -GNinja -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH=/usr/local -DWITH_TENSORRT=ON && \
+    cmake --build /tests/build && \
+    /tests/build/test_libs
+
+FROM builder AS dev
+WORKDIR /workspace
+CMD ["/bin/bash"]

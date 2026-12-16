@@ -1,5 +1,9 @@
 name: Build Docker Images
 
+# jetpack-arm64-cpu-{dev,runtime} builds on GitHub's arm64 runner, in minutes.
+# jp6-l4tcuda-{dev,runtime} and, from it, jp6-full-dev build the self-hosted Jetson, for hours, so only when started
+# by hand or for a version tag. Pull requests never run there: this repository is public, and the
+# Jetson is a long-lived machine on a private network.
 on:
   push:
     branches: [main]
@@ -8,157 +12,120 @@ on:
     branches: [main]
   workflow_dispatch:
 
-env:
-  REGISTRY: ghcr.io
-  IMAGE_BASE: ghcr.io/${{ github.repository_owner }}/jetpack
+permissions:
+  contents: read
 
-# 2x2 matrix:
-#   arch:    x86  (linux/amd64)  |  arm64  (linux/arm64)
-#   variant: cpu  (ubuntu:24.04) |  cuda   (nvidia base)
-#
-# Resulting images (dev + runtime each):
-#   jetpack-x86-cpu-{dev,runtime}
-#   jetpack-x86-cuda-{dev,runtime}
-#   jetpack-arm64-cpu-{dev,runtime}
-#   jetpack-arm64-cuda-{dev,runtime}
+env:
+  REGISTRY: ghcr.io/${{ github.repository_owner }}
 
 jobs:
-  test:
-    name: Test (${{ matrix.variant.name }})
+  build:
+    name: ${{ matrix.variant.name }}
     strategy:
       fail-fast: false
       matrix:
-        variant:
-          - name: x86-cpu
-            dockerfile: Dockerfile
-            platform: linux/amd64
-            runner: '["ubuntu-latest"]'
-            build_args: ARROW_SIMD_LEVEL=AVX2
-          - name: x86-cuda
-            dockerfile: Dockerfile.cuda
-            platform: linux/amd64
-            runner: '["ubuntu-latest"]'
-          - name: arm64-cpu
-            dockerfile: Dockerfile
-            platform: linux/arm64
-            runner: '["self-hosted","jetson6"]'
-            build_args: ARROW_SIMD_LEVEL=NEON
-          - name: arm64-cuda
-            dockerfile: Dockerfile.l4tcuda
-            platform: linux/arm64
-            runner: '["self-hosted","jetson6"]'
-
-    runs-on: ${{ fromJSON(matrix.variant.runner) }}
+        variant: >-
+          ${{ fromJSON((github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v'))
+              && '[{"name":"jetpack-arm64-cpu","dockerfile":"Dockerfile","runner":"ubuntu-24.04-arm"},
+                   {"name":"jp6-l4tcuda","dockerfile":"Dockerfile.jp6.l4tcuda","runner":["self-hosted","jetson6"]}]'
+              || '[{"name":"jetpack-arm64-cpu","dockerfile":"Dockerfile","runner":"ubuntu-24.04-arm"}]') }}
+    runs-on: ${{ matrix.variant.runner }}
+    timeout-minutes: 1200
     permissions:
       contents: read
       packages: write
+    env:
+      CACHE: ghcr.io/${{ github.repository_owner }}/${{ matrix.variant.name }}-dev:buildcache
 
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
 
       - name: Log in to GHCR
         if: github.event_name != 'pull_request'
         uses: docker/login-action@v3
         with:
-          registry: ${{ env.REGISTRY }}
+          registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Run smoke tests
+      # The three targets share one builder, so the libraries are compiled once.
+      - name: Test
         uses: docker/build-push-action@v6
         with:
           context: .
           file: ${{ matrix.variant.dockerfile }}
-          platforms: ${{ matrix.variant.platform }}
-          target: test
-          push: false
-          build-args: ${{ matrix.variant.build_args }}
-          cache-from: type=registry,ref=${{ env.IMAGE_BASE }}-${{ matrix.variant.name }}-runtime:buildcache
-          cache-to: >-
-            ${{ github.event_name != 'pull_request' &&
-                format('type=registry,ref={0}-{1}-runtime:buildcache,mode=max',
-                       env.IMAGE_BASE, matrix.variant.name) || '' }}
+          target: test-runtime  # runs "test" first
+          cache-from: type=registry,ref=${{ env.CACHE }}
+          cache-to: ${{ github.event_name != 'pull_request' && format('type=registry,ref={0},mode=max', env.CACHE) || '' }}
 
-  build:
-    name: Build (${{ matrix.variant.name }}, ${{ matrix.target.name }})
-    needs: test
-    strategy:
-      fail-fast: false
-      matrix:
-        variant:
-          - name: x86-cpu
-            dockerfile: Dockerfile
-            platform: linux/amd64
-            runner: '["ubuntu-latest"]'
-            build_args: ARROW_SIMD_LEVEL=AVX2
-          - name: x86-cuda
-            dockerfile: Dockerfile.cuda
-            platform: linux/amd64
-            runner: '["ubuntu-latest"]'
-          - name: arm64-cpu
-            dockerfile: Dockerfile
-            platform: linux/arm64
-            runner: '["self-hosted","jetson6"]'
-            build_args: ARROW_SIMD_LEVEL=NEON
-          - name: arm64-cuda
-            dockerfile: Dockerfile.l4tcuda
-            platform: linux/arm64
-            runner: '["self-hosted","jetson6"]'
-        target:
-          - name: dev
-            suffix: -dev
-          - name: runtime
-            suffix: -runtime
-
-    runs-on: ${{ fromJSON(matrix.variant.runner) }}
-    permissions:
-      contents: read
-      packages: write
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
-
-      - name: Log in to GHCR
-        if: github.event_name != 'pull_request'
-        uses: docker/login-action@v3
-        with:
-          registry: ${{ env.REGISTRY }}
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Extract metadata
-        id: meta
+      - name: Tags for dev
+        id: dev
         uses: docker/metadata-action@v5
         with:
-          images: ${{ env.IMAGE_BASE }}-${{ matrix.variant.name }}${{ matrix.target.suffix }}
-          tags: |
+          images: ${{ env.REGISTRY }}/${{ matrix.variant.name }}-dev
+          tags: &tags |
             type=ref,event=branch
             type=ref,event=pr
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
             type=raw,value=latest,enable={{is_default_branch}}
 
-      - name: Build and push
+      - name: Tags for runtime
+        id: runtime
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.REGISTRY }}/${{ matrix.variant.name }}-runtime
+          tags: *tags
+
+      - name: Build dev
+        id: build_dev
         uses: docker/build-push-action@v6
         with:
           context: .
           file: ${{ matrix.variant.dockerfile }}
-          platforms: ${{ matrix.variant.platform }}
-          target: ${{ matrix.target.name }}
+          target: dev
           push: ${{ github.event_name != 'pull_request' }}
-          tags: ${{ steps.meta.outputs.tags }}
-          labels: ${{ steps.meta.outputs.labels }}
-          build-args: ${{ matrix.variant.build_args }}
-          cache-from: type=registry,ref=${{ env.IMAGE_BASE }}-${{ matrix.variant.name }}${{ matrix.target.suffix }}:buildcache
-          cache-to: >-
-            ${{ github.event_name != 'pull_request' &&
-                format('type=registry,ref={0}-{1}{2}:buildcache,mode=max',
-                       env.IMAGE_BASE, matrix.variant.name, matrix.target.suffix) || '' }}
+          tags: ${{ steps.dev.outputs.tags }}
+          labels: ${{ steps.dev.outputs.labels }}
+          cache-from: type=registry,ref=${{ env.CACHE }}
+
+      - name: Build runtime
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ${{ matrix.variant.dockerfile }}
+          target: runtime
+          push: ${{ github.event_name != 'pull_request' }}
+          tags: ${{ steps.runtime.outputs.tags }}
+          labels: ${{ steps.runtime.outputs.labels }}
+          cache-from: type=registry,ref=${{ env.CACHE }}
+
+      - name: Tags for jp6-full
+        id: full
+        if: matrix.variant.name == 'jp6-l4tcuda'
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.REGISTRY }}/jp6-full-dev
+          tags: *tags
+
+      - name: Test jp6-full
+        if: matrix.variant.name == 'jp6-l4tcuda'
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: Dockerfile.jp6.full
+          target: test
+          build-args: LIBS_IMAGE=${{ env.REGISTRY }}/jp6-l4tcuda-dev@${{ steps.build_dev.outputs.digest }}
+
+      - name: Build jp6-full
+        if: matrix.variant.name == 'jp6-l4tcuda'
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: Dockerfile.jp6.full
+          target: dev
+          build-args: LIBS_IMAGE=${{ env.REGISTRY }}/jp6-l4tcuda-dev@${{ steps.build_dev.outputs.digest }}
+          push: true
+          tags: ${{ steps.full.outputs.tags }}
+          labels: ${{ steps.full.outputs.labels }}

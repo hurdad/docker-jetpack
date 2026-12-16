@@ -1,16 +1,19 @@
 # =========================
-# Dockerfile.jetpack6 — JetPack 6 / L4T R36 / CUDA 12.2 / aarch64
+# Dockerfile.jp6.l4tcuda — JetPack 6 / L4T R36 / CUDA 12.2 / aarch64
 # =========================
 # Stage: Builder (base for dev)
 # =========================
-# l4tcuda:r36.2.0 ships CUDA 12.2 (nvcc, headers, cudart, cuBLAS, cuDNN,
-# TensorRT) — no need to apt-install cuda-nvcc / cuda-cudart-dev separately.
-FROM nvcr.io/nvidia/l4tcuda:r36.2.0 AS builder
+# l4t-cuda:12.2.12-devel has CUDA 12.2 (nvcc, headers, cudart, cuFFT, cuBLAS) on Ubuntu 22.04.
+# It has no cuDNN or TensorRT: those are in l4t-jetpack.
+FROM nvcr.io/nvidia/l4t-cuda:12.2.12-devel AS builder
 
 ENV DEBIAN_FRONTEND=noninteractive
 
-# Add Kitware APT repo for a recent CMake (Ubuntu 22.04 default 3.22 is too old for some deps)
-RUN apt-get update && apt-get upgrade -y && apt-get install -y --no-install-recommends \
+# CMake comes from Kitware: Ubuntu 22.04's 3.22 is too old for some of the libraries.
+#
+# Change to pick up Ubuntu's latest updates. Everything after it is rebuilt.
+ARG APT_DATE=2026-12-15
+RUN echo "apt as of ${APT_DATE}" && apt-get update && apt-get upgrade -y && apt-get install -y --no-install-recommends \
     ca-certificates curl gnupg && \
     curl -fsSL https://apt.kitware.com/keys/kitware-archive-latest.asc \
       | gpg --dearmor -o /usr/share/keyrings/kitware-archive-keyring.gpg && \
@@ -20,6 +23,7 @@ RUN apt-get update && apt-get upgrade -y && apt-get install -y --no-install-reco
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
     build-essential \
+    g++-12 \
     cmake \
     ninja-build \
     git \
@@ -36,21 +40,37 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     liblz4-dev \
     libbrotli-dev \
     libutf8proc-dev \
-    libcurl4-openssl-dev && \
+    libcurl4-openssl-dev \
+    libfftw3-dev \
+    libyaml-cpp-dev && \
     rm -rf /var/lib/apt/lists/*
 
-# CUDA_HOME is set by l4tcuda; re-export so child layers see it
+# CUDA_HOME: set here so child layers see it
 ENV CUDA_HOME=/usr/local/cuda
 ENV PATH=$CUDA_HOME/bin:$PATH
 ENV LD_LIBRARY_PATH=/usr/local/lib:$CUDA_HOME/lib64:$LD_LIBRARY_PATH
 
+# GCC 12 as the default: Arrow 26 asks for it, Ubuntu 22.04 starts with 11, and it is the newest that
+# CUDA 12.2 accepts. 22.04's libstdc++ is GCC 12's already, so runtime images need nothing extra.
+RUN for tool in gcc g++ cpp; do \
+      update-alternatives --install /usr/bin/$tool $tool /usr/bin/$tool-12 100; \
+    done && \
+    update-alternatives --install /usr/bin/cc cc /usr/bin/gcc-12 100 && \
+    update-alternatives --install /usr/bin/c++ c++ /usr/bin/g++-12 100 && \
+    g++ --version | head -1
+ENV CUDAHOSTCXX=/usr/bin/g++-12
+
 WORKDIR /opt/build
 
+# Parallel compile jobs: the 6 cores of an Orin Nano or NX. Arrow's files need more memory, so it gets
+# fewer (ARROW_JOBS, below), for 8 GB.
+ARG JOBS=6
+
 # -------------------------
-# jemalloc 5.3.0
+# jemalloc 5.4.0
 # -------------------------
-RUN curl -fsSL https://github.com/jemalloc/jemalloc/archive/refs/tags/5.3.0.tar.gz | tar -xz && \
-    cd jemalloc-5.3.0 && \
+RUN curl -fsSL https://github.com/jemalloc/jemalloc/archive/refs/tags/5.4.0.tar.gz | tar -xz && \
+    cd jemalloc-5.4.0 && \
     ./autogen.sh && \
     ./configure \
       --prefix=/usr/local \
@@ -58,15 +78,15 @@ RUN curl -fsSL https://github.com/jemalloc/jemalloc/archive/refs/tags/5.3.0.tar.
       --enable-stats \
       --enable-background-thread \
       --disable-static && \
-    make -j$(nproc) && \
+    make -j${JOBS} && \
     make install && \
-    rm -rf /opt/build/jemalloc-5.3.0
+    rm -rf /opt/build/jemalloc-5.4.0
 
 # -------------------------
-# fmt 12.1.0
+# fmt 12.2.1
 # -------------------------
-RUN curl -fsSL https://github.com/fmtlib/fmt/archive/refs/tags/12.1.0.tar.gz | tar -xz && \
-    cd fmt-12.1.0 && \
+RUN curl -fsSL https://github.com/fmtlib/fmt/archive/refs/tags/12.2.1.tar.gz | tar -xz && \
+    cd fmt-12.2.1 && \
     mkdir build && cd build && \
     cmake .. -GNinja \
       -DCMAKE_BUILD_TYPE=Release \
@@ -74,8 +94,8 @@ RUN curl -fsSL https://github.com/fmtlib/fmt/archive/refs/tags/12.1.0.tar.gz | t
       -DBUILD_SHARED_LIBS=ON \
       -DFMT_TEST=OFF \
       -DFMT_DOC=OFF && \
-    ninja && ninja install && \
-    rm -rf /opt/build/fmt-12.1.0
+    ninja -j${JOBS} && ninja install && \
+    rm -rf /opt/build/fmt-12.2.1
 
 # -------------------------
 # spdlog v1.17.0
@@ -90,64 +110,67 @@ RUN curl -fsSL https://github.com/gabime/spdlog/archive/refs/tags/v1.17.0.tar.gz
       -DSPDLOG_FMT_EXTERNAL=ON \
       -DSPDLOG_BUILD_EXAMPLE=OFF \
       -DSPDLOG_BUILD_TESTS=OFF && \
-    ninja && ninja install && \
+    ninja -j${JOBS} && ninja install && \
     rm -rf /opt/build/spdlog-1.17.0
 
 # -------------------------
-# GoogleTest v1.15.2
+# GoogleTest v1.18.0
 # -------------------------
-RUN curl -fsSL https://github.com/google/googletest/archive/refs/tags/v1.15.2.tar.gz | tar -xz && \
-    cd googletest-1.15.2 && \
+RUN curl -fsSL https://github.com/google/googletest/archive/refs/tags/v1.18.0.tar.gz | tar -xz && \
+    cd googletest-1.18.0 && \
     mkdir build && cd build && \
     cmake .. -GNinja \
       -DCMAKE_BUILD_TYPE=Release \
       -DCMAKE_INSTALL_PREFIX=/usr/local \
       -DBUILD_SHARED_LIBS=ON \
       -DCMAKE_POLICY_VERSION_MINIMUM=3.5 && \
-    ninja && ninja install && \
-    rm -rf /opt/build/googletest-1.15.2
+    ninja -j${JOBS} && ninja install && \
+    rm -rf /opt/build/googletest-1.18.0
 
 # -------------------------
-# Abseil 20240116.2
+# Abseil 20250512.1
 # -------------------------
-RUN curl -fsSL https://github.com/abseil/abseil-cpp/archive/refs/tags/20240116.2.tar.gz | tar -xz && \
-    cd abseil-cpp-20240116.2 && \
+RUN curl -fsSL https://github.com/abseil/abseil-cpp/archive/refs/tags/20250512.1.tar.gz | tar -xz && \
+    cd abseil-cpp-20250512.1 && \
     mkdir build && cd build && \
     cmake .. -GNinja \
       -DCMAKE_BUILD_TYPE=Release \
+      -DCMAKE_CXX_STANDARD=20 \
       -DCMAKE_POSITION_INDEPENDENT_CODE=ON \
       -DCMAKE_INSTALL_PREFIX=/usr/local \
       -DBUILD_SHARED_LIBS=ON && \
-    ninja && ninja install && \
-    rm -rf /opt/build/abseil-cpp-20240116.2
+    ninja -j${JOBS} && ninja install && \
+    rm -rf /opt/build/abseil-cpp-20250512.1
 
 # -------------------------
-# Protobuf v27.3
+# Protobuf v35.1
 # -------------------------
-RUN curl -fsSL https://github.com/protocolbuffers/protobuf/releases/download/v27.3/protobuf-27.3.tar.gz | tar -xz && \
-    cd protobuf-27.3 && \
+RUN curl -fsSL https://github.com/protocolbuffers/protobuf/releases/download/v35.1/protobuf-35.1.tar.gz | tar -xz && \
+    cd protobuf-35.1 && \
     mkdir build && cd build && \
     cmake .. -GNinja \
       -Dprotobuf_BUILD_TESTS=OFF \
       -DCMAKE_BUILD_TYPE=Release \
+      -DCMAKE_CXX_STANDARD=20 \
       -DCMAKE_INSTALL_PREFIX=/usr/local \
       -Dprotobuf_ABSL_PROVIDER=package \
       -DBUILD_SHARED_LIBS=ON && \
-    ninja && ninja install && \
-    rm -rf /opt/build/protobuf-27.3
+    ninja -j${JOBS} && ninja install && \
+    rm -rf /opt/build/protobuf-35.1
 
 # -------------------------
-# gRPC v1.66.2
+# gRPC v1.83.2
 # -------------------------
-RUN git clone https://github.com/grpc/grpc.git && \
+# Submodules without their own submodules: gRPC does not need those.
+RUN git clone --depth 1 --branch v1.83.2 https://github.com/grpc/grpc.git && \
     cd grpc && \
-    git checkout v1.66.2 && \
-    git submodule update --init --recursive && \
+    git submodule update --init --depth 1 && \
     mkdir -p cmake/build && cd cmake/build && \
     cmake ../.. -GNinja \
       -DgRPC_INSTALL=ON \
       -DgRPC_BUILD_TESTS=OFF \
       -DCMAKE_BUILD_TYPE=Release \
+      -DCMAKE_CXX_STANDARD=20 \
       -DCMAKE_INSTALL_PREFIX=/usr/local \
       -DgRPC_ABSL_PROVIDER=package \
       -DgRPC_PROTOBUF_PROVIDER=package \
@@ -155,17 +178,16 @@ RUN git clone https://github.com/grpc/grpc.git && \
       -DgRPC_ZLIB_PROVIDER=package \
       -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
       -DBUILD_SHARED_LIBS=ON && \
-    ninja && ninja install && \
+    ninja -j${JOBS} && ninja install && \
     rm -rf /opt/build/grpc
 
 # -------------------------
-# AWS SDK for C++ 1.11.350 (Arrow S3 dependency)
+# AWS SDK for C++ 1.11.778 (Arrow S3 dependency)
 # Build only the S3-required components to keep image size down
 # -------------------------
-RUN git clone https://github.com/aws/aws-sdk-cpp.git && \
+RUN git clone --depth 1 --branch 1.11.778 https://github.com/aws/aws-sdk-cpp.git && \
     cd aws-sdk-cpp && \
-    git checkout 1.11.350 && \
-    git submodule update --init --recursive && \
+    git submodule update --init --recursive --depth 1 && \
     mkdir build && cd build && \
     cmake .. -GNinja \
       -DCMAKE_BUILD_TYPE=Release \
@@ -175,18 +197,18 @@ RUN git clone https://github.com/aws/aws-sdk-cpp.git && \
       -DENABLE_TESTING=OFF \
       -DCMAKE_PREFIX_PATH=/usr/local \
       -DCMAKE_POLICY_VERSION_MINIMUM=3.5 && \
-    ninja && ninja install && \
+    ninja -j${JOBS} && ninja install && \
     rm -rf /opt/build/aws-sdk-cpp
 
 # -------------------------
-# xsimd 13.2.0 (Arrow 23.0.1 dependency, requires >= 13.0.0, header-only)
+# xsimd 14.2.0 (Arrow 26.0.1 dependency, requires >= 14, header-only)
 # Kitware cmake >=3.31 errors on cmake_minimum_required(<3.5).  Arrow's
 # ExternalProject_Add for xsimd_ep does not pass CMAKE_POLICY_VERSION_MINIMUM,
 # so it fails.  Pre-installing xsimd lets Arrow find it via find_package and
 # skip the bundled build entirely.
 # -------------------------
-RUN curl -fsSL https://github.com/xtensor-stack/xsimd/archive/refs/tags/13.2.0.tar.gz | tar -xz && \
-    cd xsimd-13.2.0 && \
+RUN curl -fsSL https://github.com/xtensor-stack/xsimd/archive/refs/tags/14.2.0.tar.gz | tar -xz && \
+    cd xsimd-14.2.0 && \
     mkdir build && cd build && \
     cmake .. -GNinja \
       -DCMAKE_BUILD_TYPE=Release \
@@ -194,15 +216,17 @@ RUN curl -fsSL https://github.com/xtensor-stack/xsimd/archive/refs/tags/13.2.0.t
       -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
       -DBUILD_TESTS=OFF && \
     ninja install && \
-    rm -rf /opt/build/xsimd-13.2.0
+    rm -rf /opt/build/xsimd-14.2.0
+
+ARG ARROW_JOBS=4
 
 # -------------------------
-# Apache Arrow 23.0.1 (CUDA + S3 enabled)
+# Apache Arrow 26.0.1 (CUDA + S3 enabled)
 # xsimd_SOURCE=SYSTEM: use the pre-installed xsimd above; avoids the
 # ExternalProject_Add that fails with newer cmake.
 # -------------------------
-RUN curl -fsSL https://archive.apache.org/dist/arrow/arrow-23.0.1/apache-arrow-23.0.1.tar.gz | tar -xz && \
-    cd apache-arrow-23.0.1/cpp && \
+RUN curl -fsSL https://archive.apache.org/dist/arrow/arrow-26.0.1/apache-arrow-26.0.1.tar.gz | tar -xz && \
+    cd apache-arrow-26.0.1/cpp && \
     mkdir build && cd build && \
     cmake .. -GNinja \
       -DCMAKE_BUILD_TYPE=Release \
@@ -228,18 +252,18 @@ RUN curl -fsSL https://archive.apache.org/dist/arrow/arrow-23.0.1/apache-arrow-2
       -DCUDAToolkit_ROOT=/usr/local/cuda \
       -Dxsimd_SOURCE=SYSTEM \
       -DCMAKE_POLICY_VERSION_MINIMUM=3.5 && \
-    ninja && ninja install && \
-    rm -rf /opt/build/apache-arrow-23.0.1
+    ninja -j${ARROW_JOBS} && ninja install && \
+    rm -rf /opt/build/apache-arrow-26.0.1
 
 # -------------------------
-# OpenTelemetry C++ v1.26.0
+# OpenTelemetry C++ v1.30.0
 # -------------------------
-RUN git clone https://github.com/open-telemetry/opentelemetry-cpp.git && \
+RUN git clone --depth 1 --branch v1.30.0 https://github.com/open-telemetry/opentelemetry-cpp.git && \
     cd opentelemetry-cpp && \
-    git checkout v1.26.0 && \
     mkdir build && cd build && \
     cmake .. -GNinja \
       -DCMAKE_BUILD_TYPE=Release \
+      -DCMAKE_CXX_STANDARD=20 \
       -DCMAKE_INSTALL_PREFIX=/usr/local \
       -DWITH_OTLP_GRPC=ON \
       -DWITH_OTLP_HTTP=ON \
@@ -247,104 +271,44 @@ RUN git clone https://github.com/open-telemetry/opentelemetry-cpp.git && \
       -DWITH_BENCHMARK=OFF \
       -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
       -DBUILD_SHARED_LIBS=ON && \
-    ninja && ninja install && \
+    ninja -j${JOBS} && ninja install && \
     rm -rf /opt/build/opentelemetry-cpp
 
-# -------------------------
-# FlatBuffers v25.12.19
-# -------------------------
-RUN curl -fsSL https://github.com/google/flatbuffers/archive/refs/tags/v25.12.19.tar.gz | tar -xz && \
-    cd flatbuffers-25.12.19 && \
-    mkdir build && cd build && \
-    cmake .. -GNinja \
-      -DCMAKE_BUILD_TYPE=Release \
-      -DCMAKE_INSTALL_PREFIX=/usr/local \
-      -DFLATBUFFERS_BUILD_TESTS=OFF \
-      -DFLATBUFFERS_BUILD_SHAREDLIB=ON \
-      -DFLATBUFFERS_BUILD_FLATLIB=OFF && \
-    ninja && ninja install && \
-    rm -rf /opt/build/flatbuffers-25.12.19
-
-# -------------------------
-# nats.c v3.12.0
-# Built and installed before nats-cpp (natscpp cmake requires libnats).
-# Build dir kept alive so we can re-install after natscpp overwrites
-# nats/nats.h with its #include_next shim.
-# -------------------------
-RUN curl -fsSL https://github.com/nats-io/nats.c/archive/refs/tags/v3.12.0.tar.gz | tar -xz && \
-    cd nats.c-3.12.0 && \
-    mkdir build && cd build && \
-    cmake .. -GNinja \
-      -DCMAKE_BUILD_TYPE=Release \
-      -DCMAKE_INSTALL_PREFIX=/usr/local \
-      -DNATS_BUILD_WITH_TLS=ON \
-      -DNATS_BUILD_STREAMING=OFF \
-      -DBUILD_SHARED_LIBS=ON && \
-    ninja && ninja install
-
-# -------------------------
-# nats-cpp (header-only, main)
-# Installs a nats/nats.h shim (uses #include_next) that overwrites the
-# real libnats header. Re-run nats.c install afterward to restore it.
-# -------------------------
-RUN git clone https://github.com/hurdad/nats-cpp.git && \
-    cd nats-cpp && \
-    mkdir build && cd build && \
-    cmake .. -GNinja \
-      -DCMAKE_BUILD_TYPE=Release \
-      -DCMAKE_INSTALL_PREFIX=/usr/local \
-      -DBUILD_TESTING=OFF \
-      -DNATSCPP_BUILD_EXAMPLES=OFF && \
-    ninja install && \
-    rm -rf /opt/build/nats-cpp && \
-    cd /opt/build/nats.c-3.12.0/build && ninja install && \
-    rm -rf /opt/build/nats.c-3.12.0
-
 # =========================
-# Stage: Test (smoke tests)
+# Stage: Test (a small program that uses every library)
 # =========================
 FROM builder AS test
-
-ENV LD_PRELOAD=/usr/local/lib/libjemalloc.so
-ENV MALLOC_CONF=background_thread:true,metadata_thp:auto,dirty_decay_ms:5000,muzzy_decay_ms:5000,narenas:4
-ENV LD_LIBRARY_PATH=/usr/local/lib:$CUDA_HOME/lib64
-
 COPY tests/ /tests/
-
-# Build C++ tests
-RUN cd /tests && \
-    mkdir build && cd build && \
-    cmake .. -GNinja \
-      -DCMAKE_BUILD_TYPE=Release \
-      -DCMAKE_PREFIX_PATH=/usr/local && \
-    ninja
-
-# Run C++ tests
-RUN /tests/build/test_libs
-
+RUN cmake -S /tests -B /tests/build -GNinja -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH=/usr/local && \
+    cmake --build /tests/build -j ${JOBS} && \
+    /tests/build/test_libs
 
 # =========================
-# Stage: Test-libs (upstream library test suites)
+# Stage: Test-libs (the test suites of jemalloc, Abseil, Arrow and OpenTelemetry)
 # =========================
+# Takes hours. CI does not run it.
 FROM builder AS test-libs
 
 ENV LD_LIBRARY_PATH=/usr/local/lib:$CUDA_HOME/lib64
 
 WORKDIR /opt/test
 
+# Fewer: these compile the tests too.
+ARG JOBS=3
+
 # -------------------------
 # jemalloc
 # -------------------------
 RUN git clone https://github.com/jemalloc/jemalloc.git && \
     cd jemalloc && \
-    git checkout 5.3.0 && \
+    git checkout 5.4.0 && \
     ./autogen.sh && \
     ./configure \
       --prefix=/usr/local \
       --enable-prof \
       --enable-stats \
       --enable-background-thread && \
-    make -j$(nproc) && \
+    make -j${JOBS} && \
     make check
 
 # -------------------------
@@ -352,64 +316,24 @@ RUN git clone https://github.com/jemalloc/jemalloc.git && \
 # -------------------------
 RUN git clone https://github.com/abseil/abseil-cpp.git && \
     cd abseil-cpp && \
-    git checkout 20240116.2 && \
+    git checkout 20250512.1 && \
     mkdir build && cd build && \
     cmake .. -GNinja \
       -DCMAKE_BUILD_TYPE=Release \
+      -DCMAKE_CXX_STANDARD=20 \
       -DCMAKE_POSITION_INDEPENDENT_CODE=ON \
       -DCMAKE_INSTALL_PREFIX=/usr/local \
       -DABSL_BUILD_TESTING=ON \
       -DABSL_USE_EXTERNAL_GOOGLETEST=ON \
       -DABSL_USE_GOOGLETEST_HEAD=OFF && \
-    ninja && \
-    ctest --output-on-failure -j$(nproc) -E absl_time_test
+    ninja -j${JOBS} && \
+    ctest --output-on-failure -j${JOBS} -E absl_time_test
 
 # -------------------------
-# Protobuf
+# Arrow C++, without its CUDA tests: docker build has no GPU
 # -------------------------
-RUN git clone https://github.com/protocolbuffers/protobuf.git && \
-    cd protobuf && \
-    git checkout v27.3 && \
-    git submodule update --init --recursive && \
-    mkdir build && cd build && \
-    cmake .. -GNinja \
-      -DCMAKE_BUILD_TYPE=Release \
-      -DCMAKE_INSTALL_PREFIX=/usr/local \
-      -Dprotobuf_ABSL_PROVIDER=package \
-      -Dprotobuf_BUILD_TESTS=OFF && \
-    ninja
-
-# -------------------------
-# xsimd
-# -------------------------
-RUN curl -fsSL https://github.com/xtensor-stack/xsimd/archive/refs/tags/13.2.0.tar.gz | tar -xz && \
-    cd xsimd-13.2.0 && \
-    mkdir build && cd build && \
-    cmake .. -GNinja \
-      -DCMAKE_BUILD_TYPE=Release \
-      -DCMAKE_INSTALL_PREFIX=/usr/local \
-      -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
-      -DBUILD_TESTS=OFF && \
-    ninja
-
-# -------------------------
-# FlatBuffers
-# -------------------------
-RUN curl -fsSL https://github.com/google/flatbuffers/archive/refs/tags/v25.12.19.tar.gz | tar -xz && \
-    cd flatbuffers-25.12.19 && \
-    mkdir build && cd build && \
-    cmake .. -GNinja \
-      -DCMAKE_BUILD_TYPE=Release \
-      -DCMAKE_INSTALL_PREFIX=/usr/local \
-      -DFLATBUFFERS_BUILD_TESTS=ON && \
-    ninja && \
-    ctest --output-on-failure -j$(nproc)
-
-# -------------------------
-# Arrow C++ (non-CUDA tests; CUDA tests require --runtime=nvidia at runtime)
-# -------------------------
-RUN curl -fsSL https://archive.apache.org/dist/arrow/arrow-23.0.1/apache-arrow-23.0.1.tar.gz | tar -xz && \
-    cd apache-arrow-23.0.1/cpp && \
+RUN curl -fsSL https://archive.apache.org/dist/arrow/arrow-26.0.1/apache-arrow-26.0.1.tar.gz | tar -xz && \
+    cd apache-arrow-26.0.1/cpp && \
     mkdir build && cd build && \
     cmake .. -GNinja \
       -DCMAKE_BUILD_TYPE=Release \
@@ -431,18 +355,19 @@ RUN curl -fsSL https://archive.apache.org/dist/arrow/arrow-23.0.1/apache-arrow-2
       -DARROW_S3=ON \
       -Dxsimd_SOURCE=SYSTEM \
       -DCMAKE_POLICY_VERSION_MINIMUM=3.5 && \
-    ninja && \
-    ctest --output-on-failure -j$(nproc) -E "cuda|gpu|s3fs|json-integration|ipc-read-write|compute-scalar-cast"
+    ninja -j${JOBS} && \
+    ctest --output-on-failure -j${JOBS} -E "cuda|gpu|s3fs|json-integration|ipc-read-write|compute-scalar-cast"
 
 # -------------------------
 # OpenTelemetry C++
 # -------------------------
 RUN git clone https://github.com/open-telemetry/opentelemetry-cpp.git && \
     cd opentelemetry-cpp && \
-    git checkout v1.26.0 && \
+    git checkout v1.30.0 && \
     mkdir build && cd build && \
     cmake .. -GNinja \
       -DCMAKE_BUILD_TYPE=Release \
+      -DCMAKE_CXX_STANDARD=20 \
       -DCMAKE_INSTALL_PREFIX=/usr/local \
       -DWITH_OTLP_GRPC=ON \
       -DWITH_OTLP_HTTP=ON \
@@ -450,30 +375,16 @@ RUN git clone https://github.com/open-telemetry/opentelemetry-cpp.git && \
       -DWITH_BENCHMARK=OFF \
       -DWITH_EXAMPLES=OFF \
       -DCMAKE_POLICY_VERSION_MINIMUM=3.5 && \
-    ninja && \
-    ctest --output-on-failure -j$(nproc) -E "BasicCurlHttp"
-
-# -------------------------
-# nats.c v3.12.0
-# -------------------------
-RUN curl -fsSL https://github.com/nats-io/nats.c/archive/refs/tags/v3.12.0.tar.gz | tar -xz && \
-    cd nats.c-3.12.0 && \
-    mkdir build && cd build && \
-    cmake .. -GNinja \
-      -DCMAKE_BUILD_TYPE=Release \
-      -DCMAKE_INSTALL_PREFIX=/usr/local \
-      -DNATS_BUILD_WITH_TLS=ON \
-      -DNATS_BUILD_STREAMING=OFF \
-      -DNATS_BUILD_TESTS=OFF && \
-    ninja
+    ninja -j${JOBS} && \
+    ctest --output-on-failure -j${JOBS} -E "BasicCurlHttp"
 
 # =========================
 # Stage: Dev Image
 # =========================
 FROM builder AS dev
 
-ENV LD_PRELOAD=/usr/local/lib/libjemalloc.so
-ENV MALLOC_CONF=background_thread:true,metadata_thp:auto,dirty_decay_ms:5000,muzzy_decay_ms:5000,narenas:4
+# jemalloc is installed but not preloaded: it would also go into compilers, tests and sanitizers.
+# The runtime image preloads it.
 ENV LD_LIBRARY_PATH=/usr/local/lib:$CUDA_HOME/lib64
 
 RUN rm -rf /opt/build && ldconfig
@@ -483,16 +394,23 @@ WORKDIR /workspace
 CMD ["/bin/bash"]
 
 # =========================
+# Stage: the shared libraries for the runtime image. Not stripped: that saves 29 MB of 3.3 GB, and
+# costs the function names in crash reports.
+# =========================
+FROM builder AS runtime-libs
+RUN cd /usr/local/lib && rm -rf libgtest*.so* libgmock*.so* cmake pkgconfig *.a
+
+# =========================
 # Stage: Runtime Image
 # =========================
-FROM nvcr.io/nvidia/l4t-base:r36.2.0 AS runtime
+FROM nvcr.io/nvidia/l4t-cuda:12.2.12-runtime AS runtime
 
 ENV DEBIAN_FRONTEND=noninteractive
 
-# libcudart is NOT available as an apt package in l4t-base; on Jetson it is
-# provided at runtime by the NVIDIA container runtime (--runtime=nvidia).
+# The base image has the CUDA libraries; --runtime=nvidia adds the driver.
 # All other shared libs that the built .so files depend on are installed here.
-RUN apt-get update && apt-get upgrade -y && apt-get install -y --no-install-recommends \
+ARG APT_DATE=2026-12-15
+RUN echo "apt as of ${APT_DATE}" && apt-get update && apt-get upgrade -y && apt-get install -y --no-install-recommends \
     libstdc++6 \
     ca-certificates \
     libssl3 \
@@ -502,23 +420,33 @@ RUN apt-get update && apt-get upgrade -y && apt-get install -y --no-install-reco
     liblz4-1 \
     libbrotli1 \
     libutf8proc2 \
-    libcurl4 && \
+    libcurl4 \
+    libfftw3-single3 \
+    libyaml-cpp0.7 && \
     rm -rf /var/lib/apt/lists/*
 
 # Copy only runtime artifacts
-COPY --from=builder /usr/local/lib /usr/local/lib
-RUN rm -f /usr/local/lib/libgtest*.so* /usr/local/lib/libgmock*.so*
-
+COPY --from=runtime-libs /usr/local/lib /usr/local/lib
 RUN ldconfig
-
-# Strip symbols to reduce size
-RUN find /usr/local/lib -name "*.so*" -exec strip --strip-unneeded {} + || true
 
 # jemalloc tuning
 ENV LD_PRELOAD=/usr/local/lib/libjemalloc.so
 ENV MALLOC_CONF=background_thread:true,metadata_thp:auto,dirty_decay_ms:5000,muzzy_decay_ms:5000,narenas:4
-ENV LD_LIBRARY_PATH=/usr/local/lib
+ENV LD_LIBRARY_PATH=/usr/local/lib:/usr/local/cuda/lib64
 
 WORKDIR /app
 
 CMD ["/bin/bash"]
+
+# =========================
+# Stage: the same program on the runtime image, and any library that misses another
+# =========================
+FROM runtime AS test-runtime
+COPY --from=builder /usr/local/lib/libgtest.so* /usr/local/lib/libgtest_main.so* /opt/gtest/
+COPY --from=test /tests/build/test_libs /tests/build/test_cuda /tests/build/
+ENV LD_LIBRARY_PATH=/opt/gtest:$LD_LIBRARY_PATH
+RUN /tests/build/test_libs
+RUN ! find /usr/local/lib -maxdepth 1 -name "*.so" ! -name "libarrow_cuda*" -exec ldd {} + | grep "not found"
+
+# What a build without --target gives.
+FROM runtime

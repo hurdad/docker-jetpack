@@ -1,0 +1,4 @@
+syntax = "proto3";
+package jetpack;
+message Echo { string text = 1; repeated int32 numbers = 2; }
+service EchoService { rpc Say(Echo) returns (Echo); }
