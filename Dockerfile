@@ -1,5 +1,5 @@
 # Ubuntu 26.04, CPU only. Everything comes from packages: Ubuntu's, and Apache's for Arrow, because
-# Ubuntu's own libarrow is built without S3. For CUDA on a Jetson see Dockerfile.jp6.l4tcuda.
+# Ubuntu's own libarrow is built without S3. For CUDA on a Jetson see Dockerfile.jp6.l4t-cuda.
 FROM ubuntu:26.04 AS base
 ENV DEBIAN_FRONTEND=noninteractive
 # Change to pick up Ubuntu's latest updates.

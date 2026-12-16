@@ -1,12 +1,12 @@
 # JetPack 6.1 and later (L4T r36.4), Ubuntu 22.04, with everything NVIDIA ships: CUDA 12.6, cuDNN,
 # TensorRT, VPI. For modules that run neural networks; the rest use the much smaller
-# Dockerfile.jp6.l4tcuda.
+# Dockerfile.jp6.l4t-cuda.
 #
 # The libraries are copied from that image, so build its "dev" first. They work here unchanged: same
 # Ubuntu, and only Arrow uses CUDA, through the driver.
 #
-#   docker build -f Dockerfile.jp6.full --build-arg LIBS_IMAGE=jp6-l4tcuda:dev --target dev -t jp6-full:dev .
-ARG LIBS_IMAGE=ghcr.io/hurdad/jp6-l4tcuda-dev:latest
+#   docker build -f Dockerfile.jp6.l4t-jetpack --build-arg LIBS_IMAGE=jp6-l4t-cuda:dev --target dev -t jp6-l4t-jetpack:dev .
+ARG LIBS_IMAGE=ghcr.io/hurdad/jp6-l4t-cuda-dev:latest
 FROM ${LIBS_IMAGE} AS libs
 
 FROM nvcr.io/nvidia/l4t-jetpack:r36.4.0 AS builder

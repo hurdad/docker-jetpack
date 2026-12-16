@@ -1,7 +1,7 @@
 name: Build Docker Images
 
 # jetpack-arm64-cpu-{dev,runtime} builds on GitHub's arm64 runner, in minutes.
-# jp6-l4tcuda-{dev,runtime} and, from it, jp6-full-dev build the self-hosted Jetson, for hours, so only when started
+# jp6-l4t-cuda-{dev,runtime} and, from it, jp6-l4t-jetpack-dev build on the self-hosted Jetson, for hours, so only when started
 # by hand or for a version tag. Pull requests never run there: this repository is public, and the
 # Jetson is a long-lived machine on a private network.
 on:
@@ -27,7 +27,7 @@ jobs:
         variant: >-
           ${{ fromJSON((github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v'))
               && '[{"name":"jetpack-arm64-cpu","dockerfile":"Dockerfile","runner":"ubuntu-24.04-arm"},
-                   {"name":"jp6-l4tcuda","dockerfile":"Dockerfile.jp6.l4tcuda","runner":["self-hosted","jetson6"]}]'
+                   {"name":"jp6-l4t-cuda","dockerfile":"Dockerfile.jp6.l4t-cuda","runner":["self-hosted","jetson6"]}]'
               || '[{"name":"jetpack-arm64-cpu","dockerfile":"Dockerfile","runner":"ubuntu-24.04-arm"}]') }}
     runs-on: ${{ matrix.variant.runner }}
     timeout-minutes: 1200
@@ -101,31 +101,31 @@ jobs:
           labels: ${{ steps.runtime.outputs.labels }}
           cache-from: type=registry,ref=${{ env.CACHE }}
 
-      - name: Tags for jp6-full
+      - name: Tags for jp6-l4t-jetpack
         id: full
-        if: matrix.variant.name == 'jp6-l4tcuda'
+        if: matrix.variant.name == 'jp6-l4t-cuda'
         uses: docker/metadata-action@v5
         with:
-          images: ${{ env.REGISTRY }}/jp6-full-dev
+          images: ${{ env.REGISTRY }}/jp6-l4t-jetpack-dev
           tags: *tags
 
-      - name: Test jp6-full
-        if: matrix.variant.name == 'jp6-l4tcuda'
+      - name: Test jp6-l4t-jetpack
+        if: matrix.variant.name == 'jp6-l4t-cuda'
         uses: docker/build-push-action@v6
         with:
           context: .
-          file: Dockerfile.jp6.full
+          file: Dockerfile.jp6.l4t-jetpack
           target: test
-          build-args: LIBS_IMAGE=${{ env.REGISTRY }}/jp6-l4tcuda-dev@${{ steps.build_dev.outputs.digest }}
+          build-args: LIBS_IMAGE=${{ env.REGISTRY }}/jp6-l4t-cuda-dev@${{ steps.build_dev.outputs.digest }}
 
-      - name: Build jp6-full
-        if: matrix.variant.name == 'jp6-l4tcuda'
+      - name: Build jp6-l4t-jetpack
+        if: matrix.variant.name == 'jp6-l4t-cuda'
         uses: docker/build-push-action@v6
         with:
           context: .
-          file: Dockerfile.jp6.full
+          file: Dockerfile.jp6.l4t-jetpack
           target: dev
-          build-args: LIBS_IMAGE=${{ env.REGISTRY }}/jp6-l4tcuda-dev@${{ steps.build_dev.outputs.digest }}
+          build-args: LIBS_IMAGE=${{ env.REGISTRY }}/jp6-l4t-cuda-dev@${{ steps.build_dev.outputs.digest }}
           push: true
           tags: ${{ steps.full.outputs.tags }}
           labels: ${{ steps.full.outputs.labels }}

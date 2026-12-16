@@ -4,19 +4,19 @@ Docker base images for arm64 and the Jetson with a curated set of C++ libraries:
 
 | Image | Base | For |
 |---|---|---|
-| `jp6-l4tcuda-{dev,runtime}` | `l4t-cuda:12.2.12` (JetPack 6, Ubuntu 22.04, CUDA 12.2) | Jetson, GPU |
-| `jp6-full-dev` | `l4t-jetpack:r36.4.0` (JetPack 6.1 and later, CUDA 12.6, cuDNN, TensorRT, VPI) | Neural networks. Very large |
+| `jp6-l4t-cuda-{dev,runtime}` | `l4t-cuda:12.2.12` (JetPack 6, Ubuntu 22.04, CUDA 12.2) | Jetson, GPU |
+| `jp6-l4t-jetpack-dev` | `l4t-jetpack:r36.4.0` (JetPack 6.1 and later, CUDA 12.6, cuDNN, TensorRT, VPI) | Neural networks. Very large |
 | `jetpack-arm64-cpu-{dev,runtime}` | `ubuntu:26.04` | arm64 without a GPU |
 
 `dev` has build tools and headers, `runtime` only shared libraries.
 
-The cuda image and its Dockerfile are named after the JetPack release, which fixes the Ubuntu and CUDA versions, and the l4t-cuda base. That is not the full JetPack: it has no cuDNN, TensorRT or VPI. `jp6-full` has those, with the same libraries copied in. Another release gets its own `Dockerfile.jp<n>.l4tcuda` and `jp<n>-l4tcuda-*` images. The cpu image does not depend on JetPack.
+The Jetson images and their Dockerfiles are named after the JetPack release and NVIDIA's base image: `Dockerfile.jp6.l4t-cuda` is JetPack 6 on `l4t-cuda`. That base has no cuDNN, TensorRT or VPI; `l4t-jetpack` does, and gets the same libraries copied in. The cpu image does not depend on JetPack.
 
 ## Libraries
 
 The cpu image takes everything from packages: Ubuntu's, and Apache's for Arrow 26.0.1 with S3. It has gRPC 1.51, Protobuf 3.21, OpenTelemetry 1.23 and spdlog 1.15, and no AWS SDK of its own. Messages are compatible between the two images; generated code and binaries are not.
 
-The cuda image builds its own, because Ubuntu 22.04's are missing or too old:
+The Jetson images have their own, because Ubuntu 22.04's are missing or too old:
 
 | Library | Version | Notes |
 |---|---|---|
@@ -43,21 +43,21 @@ The cuda image builds its own, because Ubuntu 22.04's are missing or too old:
 ## Pull
 
 ```bash
-docker pull ghcr.io/hurdad/jp6-l4tcuda-dev:latest
-docker pull ghcr.io/hurdad/jp6-l4tcuda-runtime:latest
-docker pull ghcr.io/hurdad/jp6-full-dev:latest
+docker pull ghcr.io/hurdad/jp6-l4t-cuda-dev:latest
+docker pull ghcr.io/hurdad/jp6-l4t-cuda-runtime:latest
+docker pull ghcr.io/hurdad/jp6-l4t-jetpack-dev:latest
 docker pull ghcr.io/hurdad/jetpack-arm64-cpu-dev:latest
 docker pull ghcr.io/hurdad/jetpack-arm64-cpu-runtime:latest
 ```
 
 ## Build locally
 
-On an arm64 machine. For the cuda image, `--build-arg JOBS=` sets the parallel compile jobs (default 6) and `ARROW_JOBS` those for Arrow, which needs more memory (default 4). The defaults are for 6 cores and 8 GB.
+On an arm64 machine. For `jp6-l4t-cuda`, `--build-arg JOBS=` sets the parallel compile jobs (default 6) and `ARROW_JOBS` those for Arrow, which needs more memory (default 4). The defaults are for 6 cores and 8 GB.
 
 ```bash
-docker build -f Dockerfile.jp6.l4tcuda --target dev     -t jp6-l4tcuda:dev .
-docker build -f Dockerfile.jp6.l4tcuda --target runtime -t jp6-l4tcuda:runtime .
-docker build -f Dockerfile.jp6.full --target dev     -t jp6-full:dev --build-arg LIBS_IMAGE=jp6-l4tcuda:dev .
+docker build -f Dockerfile.jp6.l4t-cuda --target dev     -t jp6-l4t-cuda:dev .
+docker build -f Dockerfile.jp6.l4t-cuda --target runtime -t jp6-l4t-cuda:runtime .
+docker build -f Dockerfile.jp6.l4t-jetpack --target dev     -t jp6-l4t-jetpack:dev --build-arg LIBS_IMAGE=jp6-l4t-cuda:dev .
 docker build -f Dockerfile --target dev             -t jetpack-arm64-cpu:dev .
 ```
 
@@ -67,7 +67,7 @@ The cuda image compiles everything from source, which takes hours on an Orin Nan
 
 ```bash
 # Needs the NVIDIA Container Runtime
-docker run --rm -it --runtime=nvidia ghcr.io/hurdad/jp6-l4tcuda-dev:latest
+docker run --rm -it --runtime=nvidia ghcr.io/hurdad/jp6-l4t-cuda-dev:latest
 ```
 
 ## Testing
@@ -75,19 +75,19 @@ docker run --rm -it --runtime=nvidia ghcr.io/hurdad/jp6-l4tcuda-dev:latest
 `tests/` is a small program that uses every library once: a gRPC call to its own server with generated code, an OpenTelemetry export, Arrow's readers and codecs, and so on. It prints the versions it was built with.
 
 ```bash
-docker build -f Dockerfile.jp6.l4tcuda --target test .           # on the dev image
-docker build -f Dockerfile.jp6.l4tcuda --target test-runtime .   # and on the runtime image
-docker build -f Dockerfile.jp6.l4tcuda --target test-libs .      # jemalloc's, Abseil's, Arrow's and OpenTelemetry's own tests; hours
+docker build -f Dockerfile.jp6.l4t-cuda --target test .           # on the dev image
+docker build -f Dockerfile.jp6.l4t-cuda --target test-runtime .   # and on the runtime image
+docker build -f Dockerfile.jp6.l4t-cuda --target test-libs .      # jemalloc's, Abseil's, Arrow's and OpenTelemetry's own tests; hours
 ```
 
 `docker build` has no GPU, so run the CUDA tests (a kernel, and Arrow's CUDA support) afterwards:
 
 ```bash
-docker build -f Dockerfile.jp6.l4tcuda --target test -t jp6-l4tcuda:test .
-docker run --rm --runtime=nvidia jp6-l4tcuda:test /tests/build/test_cuda
+docker build -f Dockerfile.jp6.l4t-cuda --target test -t jp6-l4t-cuda:test .
+docker run --rm --runtime=nvidia jp6-l4t-cuda:test /tests/build/test_cuda
 ```
 
-`jp6-full` has a `test` target too, with `/tests/build/test_tensorrt` for cuDNN and TensorRT. Programs that link TensorRT during `docker build` need `-Wl,--allow-shlib-undefined`: some driver libraries are only there with `--runtime=nvidia`.
+`jp6-l4t-jetpack` has a `test` target too, with `/tests/build/test_tensorrt` for cuDNN and TensorRT. Programs that link TensorRT during `docker build` need `-Wl,--allow-shlib-undefined`: some driver libraries are only there with `--runtime=nvidia`.
 
 The cpu image has `test` and `test-runtime` as well.
 
@@ -98,4 +98,4 @@ GitHub Actions tests the images and pushes them to GHCR:
 | Image | Runs on | When |
 |---|---|---|
 | cpu | GitHub's arm64 runner | Every push to `main`, and version tags. Pull requests are tested, not pushed |
-| cuda, full | Self-hosted Jetson, label `jetson6` | Version tags, or started by hand from the Actions page. Takes hours |
+| l4t-cuda, l4t-jetpack | Self-hosted Jetson, label `jetson6` | Version tags, or started by hand from the Actions page. Takes hours |

@@ -1,5 +1,5 @@
 # =========================
-# Dockerfile.jp6.l4tcuda — JetPack 6 / L4T R36 / CUDA 12.2 / aarch64
+# Dockerfile.jp6.l4t-cuda — JetPack 6 / L4T R36 / CUDA 12.2 / aarch64
 # =========================
 # Stage: Builder (base for dev)
 # =========================
