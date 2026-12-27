@@ -49,7 +49,7 @@ ENV CUDA_HOME=/usr/local/cuda
 ENV PATH=$CUDA_HOME/bin:$PATH
 ENV LD_LIBRARY_PATH=/usr/local/lib:$CUDA_HOME/lib64:$LD_LIBRARY_PATH
 
-# GCC 12 as the default: Arrow 26 asks for it, Ubuntu 22.04 starts with 11, and it is the newest that
+# GCC 12 as the default: Arrow asks for it, Ubuntu 22.04 starts with 11, and it is the newest that
 # CUDA 12.2 accepts. 22.04's libstdc++ is GCC 12's already, so runtime images need nothing extra.
 RUN for tool in gcc g++ cpp; do \
       update-alternatives --install /usr/bin/$tool $tool /usr/bin/$tool-12 100; \
@@ -204,14 +204,14 @@ RUN git clone --depth 1 --branch 1.11.951 https://github.com/aws/aws-sdk-cpp.git
     rm -rf /opt/build/aws-sdk-cpp
 
 # -------------------------
-# xsimd 14.2.0 (Arrow 26.0.1 dependency, requires >= 14, header-only)
+# xsimd 14.3.0 (Arrow 27.0.0 dependency, requires >= 14, header-only)
 # Kitware cmake >=3.31 errors on cmake_minimum_required(<3.5).  Arrow's
 # ExternalProject_Add for xsimd_ep does not pass CMAKE_POLICY_VERSION_MINIMUM,
 # so it fails.  Pre-installing xsimd lets Arrow find it via find_package and
 # skip the bundled build entirely.
 # -------------------------
-RUN curl -fsSL https://github.com/xtensor-stack/xsimd/archive/refs/tags/14.2.0.tar.gz | tar -xz && \
-    cd xsimd-14.2.0 && \
+RUN curl -fsSL https://github.com/xtensor-stack/xsimd/archive/refs/tags/14.3.0.tar.gz | tar -xz && \
+    cd xsimd-14.3.0 && \
     mkdir build && cd build && \
     cmake .. -GNinja \
       -DCMAKE_BUILD_TYPE=Release \
@@ -219,17 +219,17 @@ RUN curl -fsSL https://github.com/xtensor-stack/xsimd/archive/refs/tags/14.2.0.t
       -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
       -DBUILD_TESTS=OFF && \
     ninja install && \
-    rm -rf /opt/build/xsimd-14.2.0
+    rm -rf /opt/build/xsimd-14.3.0
 
 ARG ARROW_JOBS=4
 
 # -------------------------
-# Apache Arrow 26.0.1 (CUDA + S3 enabled)
+# Apache Arrow 27.0.0 (CUDA + S3 enabled)
 # xsimd_SOURCE=SYSTEM: use the pre-installed xsimd above; avoids the
 # ExternalProject_Add that fails with newer cmake.
 # -------------------------
-RUN curl -fsSL https://archive.apache.org/dist/arrow/arrow-26.0.1/apache-arrow-26.0.1.tar.gz | tar -xz && \
-    cd apache-arrow-26.0.1/cpp && \
+RUN curl -fsSL https://archive.apache.org/dist/arrow/arrow-27.0.0/apache-arrow-27.0.0.tar.gz | tar -xz && \
+    cd apache-arrow-27.0.0/cpp && \
     mkdir build && cd build && \
     cmake .. -GNinja \
       -DCMAKE_BUILD_TYPE=Release \
@@ -257,7 +257,7 @@ RUN curl -fsSL https://archive.apache.org/dist/arrow/arrow-26.0.1/apache-arrow-2
       -Dxsimd_SOURCE=SYSTEM \
       -DCMAKE_POLICY_VERSION_MINIMUM=3.5 && \
     ninja -j${ARROW_JOBS} && ninja install && \
-    rm -rf /opt/build/apache-arrow-26.0.1
+    rm -rf /opt/build/apache-arrow-27.0.0
 
 # -------------------------
 # OpenTelemetry C++ v1.30.0
@@ -338,8 +338,8 @@ RUN git clone https://github.com/abseil/abseil-cpp.git && \
 # -------------------------
 # Arrow's test runner calls "python".
 RUN ln -s /usr/bin/python3 /usr/local/bin/python && python --version
-RUN curl -fsSL https://archive.apache.org/dist/arrow/arrow-26.0.1/apache-arrow-26.0.1.tar.gz | tar -xz && \
-    cd apache-arrow-26.0.1/cpp && \
+RUN curl -fsSL https://archive.apache.org/dist/arrow/arrow-27.0.0/apache-arrow-27.0.0.tar.gz | tar -xz && \
+    cd apache-arrow-27.0.0/cpp && \
     mkdir build && cd build && \
     cmake .. -GNinja \
       -DCMAKE_BUILD_TYPE=Release \

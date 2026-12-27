@@ -27,8 +27,8 @@ Without a GPU, use plain `ubuntu:26.04` instead: its own packages are recent eno
 | [Protobuf](https://github.com/protocolbuffers/protobuf) | 35.1 | |
 | [gRPC](https://github.com/grpc/grpc) | 1.83.2 | With c-ares 1.34.9 |
 | [AWS SDK C++](https://github.com/aws/aws-sdk-cpp) | 1.11.951 | S3, STS, IAM, Cognito, Transfer, Config. For Arrow's S3 support |
-| [xsimd](https://github.com/xtensor-stack/xsimd) | 14.2.0 | Header-only. For Arrow |
-| [Apache Arrow](https://github.com/apache/arrow) | 26.0.1 | With S3, CUDA, CSV and JSON. No Compute or Dataset |
+| [xsimd](https://github.com/xtensor-stack/xsimd) | 14.3.0 | Header-only. For Arrow |
+| [Apache Arrow](https://github.com/apache/arrow) | 27.0.0 | With S3, CUDA, CSV and JSON. No Compute or Dataset |
 | [OpenTelemetry C++](https://github.com/open-telemetry/opentelemetry-cpp) | 1.30.0 | OTLP over gRPC and HTTP |
 | [GoogleTest](https://github.com/google/googletest) | 1.18.0 | `dev` only |
 
@@ -38,7 +38,7 @@ What Ubuntu 22.04 has in a good enough version is left to the images built on th
 
 - **Abseil, Protobuf and gRPC move together.** Take a gRPC release a few months old, and the Protobuf and Abseil versions in its `third_party/`. The current set is also the one OpenTelemetry 1.30 is released with.
 - **xsimd** is the version in Arrow's `cpp/thirdparty/versions.txt`. The **AWS SDK** and gRPC's **c-ares** are newer than what Arrow and gRPC come with, for CVE fixes.
-- **GCC 12** builds everything in the cuda image: Arrow 26 asks for it, and it is the newest that CUDA 12.2 accepts. Abseil, Protobuf, gRPC and OpenTelemetry are built as C++20, like Arrow.
+- **GCC 12** builds everything in the cuda image: Arrow asks for it, and it is the newest that CUDA 12.2 accepts. Abseil, Protobuf, gRPC and OpenTelemetry are built as C++20, like Arrow.
 - **Ubuntu updates** come in when `APT_DATE` in the Dockerfiles changes. In the cuda image that rebuilds everything.
 
 ## Pull
