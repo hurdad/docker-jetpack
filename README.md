@@ -16,7 +16,7 @@ The Jetson images and their Dockerfiles are named after the JetPack release and 
 
 ## Libraries
 
-Without a GPU, use plain `ubuntu:26.04` instead: its own packages are recent enough. Here they are built from source, because Ubuntu 22.04's are missing or too old:
+They are built from source, because Ubuntu 22.04's are missing or too old:
 
 | Library | Version | Notes |
 |---|---|---|
@@ -28,7 +28,7 @@ Without a GPU, use plain `ubuntu:26.04` instead: its own packages are recent eno
 | [gRPC](https://github.com/grpc/grpc) | 1.83.2 | With c-ares 1.34.9 |
 | [AWS SDK C++](https://github.com/aws/aws-sdk-cpp) | 1.11.951 | S3, STS, IAM, Cognito, Transfer, Config. For Arrow's S3 support |
 | [xsimd](https://github.com/xtensor-stack/xsimd) | 14.3.0 | Header-only. For Arrow |
-| [Apache Arrow](https://github.com/apache/arrow) | 27.0.0 | With S3, CUDA, CSV and JSON. No Compute or Dataset |
+| [Apache Arrow](https://github.com/apache/arrow) | 27.0.0 | With S3, CUDA, CSV and JSON, and uriparser 1.0.3. No Compute or Dataset |
 | [OpenTelemetry C++](https://github.com/open-telemetry/opentelemetry-cpp) | 1.30.0 | OTLP over gRPC and HTTP |
 | [GoogleTest](https://github.com/google/googletest) | 1.18.0 | `dev` only |
 
@@ -37,7 +37,7 @@ What Ubuntu 22.04 has in a good enough version is left to the images built on th
 ### Choosing versions
 
 - **Abseil, Protobuf and gRPC move together.** Take a gRPC release a few months old, and the Protobuf and Abseil versions in its `third_party/`. The current set is also the one OpenTelemetry 1.30 is released with.
-- **xsimd** is the version in Arrow's `cpp/thirdparty/versions.txt`. The **AWS SDK** and gRPC's **c-ares** are newer than what Arrow and gRPC come with, for CVE fixes.
+- **xsimd** is the version in Arrow's `cpp/thirdparty/versions.txt`. The **AWS SDK**, gRPC's **c-ares** and Arrow's **uriparser** are newer than what Arrow and gRPC come with, for CVE fixes.
 - **GCC 12** builds everything in the cuda image: Arrow asks for it, and it is the newest that CUDA 12.2 accepts. Abseil, Protobuf, gRPC and OpenTelemetry are built as C++20, like Arrow.
 - **Ubuntu updates** come in when `APT_DATE` in the Dockerfiles changes. In the cuda image that rebuilds everything.
 
@@ -98,7 +98,7 @@ The "Build Docker Images" workflow tests the images and pushes them to GHCR. It 
 The "CVE Scan" workflow runs every Monday on GitHub's machines and after each build. It fails, and its badge turns red, when:
 
 - a published image has a high or critical CVE in a package that Ubuntu has fixed (the next build picks the fix up, if `APT_DATE` in the Dockerfiles is moved)
-- a library compiled into the published image has any known CVE in [OSV](https://osv.dev), which `cve/check_libs.py` looks up, as scanners don't see those
+- a library compiled into the published image, or one that Arrow or OpenTelemetry downloads to build with, has any known CVE in [OSV](https://osv.dev), which `cve/check_libs.py` looks up, as scanners don't see those
 
 Kernel headers are left out: no kernel runs from an image. CVEs without a fix are counted in the report only. NVIDIA's own libraries are not covered, nor is code that a library has copied into its own source. GitHub stops the weekly run after 60 days without a commit; the Actions page has a button to start it again.
 
