@@ -5,7 +5,9 @@
 # =========================
 # l4t-cuda:12.2.12-devel has CUDA 12.2 (nvcc, headers, cudart, cuFFT, cuBLAS) on Ubuntu 22.04.
 # It has no cuDNN or TensorRT: those are in l4t-jetpack.
-FROM nvcr.io/nvidia/l4t-cuda:12.2.12-devel AS builder
+#
+# The base images are pinned by digest. For a new tag: docker buildx imagetools inspect <image>:<tag>
+FROM nvcr.io/nvidia/l4t-cuda:12.2.12-devel@sha256:f9c4057f9c5dde81bf9d17be0eb89724fcfe2f709b3fbd1c8d9359b221b2686e AS builder
 
 ENV DEBIAN_FRONTEND=noninteractive
 
@@ -446,7 +448,7 @@ RUN cd /usr/local/lib && rm -rf libgtest*.so* libgmock*.so* cmake pkgconfig *.a
 # =========================
 # Stage: Runtime Image
 # =========================
-FROM nvcr.io/nvidia/l4t-cuda:12.2.12-runtime AS runtime
+FROM nvcr.io/nvidia/l4t-cuda:12.2.12-runtime@sha256:4e211a597e204b65958cd2b7811344a2562b7732a00cf239164b3ec126e2b05d AS runtime
 
 ENV DEBIAN_FRONTEND=noninteractive
 

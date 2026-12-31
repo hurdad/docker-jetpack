@@ -9,7 +9,7 @@
 ARG LIBS_IMAGE=ghcr.io/hurdad/jetpack6-l4t-cuda-dev:latest
 FROM ${LIBS_IMAGE} AS libs
 
-FROM nvcr.io/nvidia/l4t-jetpack:r36.4.0 AS builder
+FROM nvcr.io/nvidia/l4t-jetpack:r36.4.0@sha256:34ccf0f3b63c6da9eee45f2e79de9bf7fdf3beda9abfd72bbf285ae9d40bb673 AS builder
 ENV DEBIAN_FRONTEND=noninteractive
 # Change to pick up Ubuntu's latest updates.
 ARG APT_DATE=2026-12-16
@@ -68,7 +68,7 @@ RUN mkdir -p /out/nvidia && cd /usr/lib/aarch64-linux-gnu && \
     cp -a /usr/local/lib /out/local && cd /out/local && \
     rm -rf libgtest*.so* libgmock*.so* cmake pkgconfig *.a
 
-FROM nvcr.io/nvidia/l4t-cuda:12.6.11-runtime AS runtime
+FROM nvcr.io/nvidia/l4t-cuda:12.6.11-runtime@sha256:49853e9fe2a0305efa51fcbb3426eea1bca658085f2d26bb40347711434849b1 AS runtime
 ENV DEBIAN_FRONTEND=noninteractive
 ARG APT_DATE=2026-12-16
 RUN echo "apt as of ${APT_DATE}" && apt-get update && apt-get upgrade -y && apt-get install -y --no-install-recommends \
