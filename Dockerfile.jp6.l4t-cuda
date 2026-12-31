@@ -65,10 +65,17 @@ WORKDIR /opt/build
 # fewer (ARROW_JOBS, below), for 8 GB.
 ARG JOBS=6
 
+# Every download is checked, so that a moved tag or a changed archive stops the build: archives by
+# SHA-256, git clones by commit. The commits pin the submodules too. A new version needs a new one:
+#   curl -fsSL <url> | sha256sum
+#   git ls-remote <repository> 'refs/tags/<tag>*'    (the line with ^{}, if there is one)
+
 # -------------------------
 # jemalloc 5.4.0
 # -------------------------
-RUN curl -fsSL https://github.com/jemalloc/jemalloc/archive/refs/tags/5.4.0.tar.gz | tar -xz && \
+RUN curl -fsSL https://github.com/jemalloc/jemalloc/archive/refs/tags/5.4.0.tar.gz -o /tmp/src.tar.gz && \
+    echo "077ad99d4bf61d03c01a35e8f765d245cab777b429498ddded9490f1d8c0935b  /tmp/src.tar.gz" | sha256sum -c - && \
+    tar -xzf /tmp/src.tar.gz && rm /tmp/src.tar.gz && \
     cd jemalloc-5.4.0 && \
     ./autogen.sh && \
     ./configure \
@@ -85,7 +92,9 @@ RUN curl -fsSL https://github.com/jemalloc/jemalloc/archive/refs/tags/5.4.0.tar.
 # -------------------------
 # fmt 12.2.1
 # -------------------------
-RUN curl -fsSL https://github.com/fmtlib/fmt/archive/refs/tags/12.2.1.tar.gz | tar -xz && \
+RUN curl -fsSL https://github.com/fmtlib/fmt/archive/refs/tags/12.2.1.tar.gz -o /tmp/src.tar.gz && \
+    echo "449374d74f31b67796dece454d59b93e6f1538efcce0e9ac78000c98142c139e  /tmp/src.tar.gz" | sha256sum -c - && \
+    tar -xzf /tmp/src.tar.gz && rm /tmp/src.tar.gz && \
     cd fmt-12.2.1 && \
     mkdir build && cd build && \
     cmake .. -GNinja \
@@ -100,7 +109,9 @@ RUN curl -fsSL https://github.com/fmtlib/fmt/archive/refs/tags/12.2.1.tar.gz | t
 # -------------------------
 # spdlog v1.17.0
 # -------------------------
-RUN curl -fsSL https://github.com/gabime/spdlog/archive/refs/tags/v1.17.0.tar.gz | tar -xz && \
+RUN curl -fsSL https://github.com/gabime/spdlog/archive/refs/tags/v1.17.0.tar.gz -o /tmp/src.tar.gz && \
+    echo "d8862955c6d74e5846b3f580b1605d2428b11d97a410d86e2fb13e857cd3a744  /tmp/src.tar.gz" | sha256sum -c - && \
+    tar -xzf /tmp/src.tar.gz && rm /tmp/src.tar.gz && \
     cd spdlog-1.17.0 && \
     mkdir build && cd build && \
     cmake .. -GNinja \
@@ -116,7 +127,9 @@ RUN curl -fsSL https://github.com/gabime/spdlog/archive/refs/tags/v1.17.0.tar.gz
 # -------------------------
 # GoogleTest v1.18.0
 # -------------------------
-RUN curl -fsSL https://github.com/google/googletest/archive/refs/tags/v1.18.0.tar.gz | tar -xz && \
+RUN curl -fsSL https://github.com/google/googletest/archive/refs/tags/v1.18.0.tar.gz -o /tmp/src.tar.gz && \
+    echo "6e3191c1455468b3fc35a417fb565c1c5071aee1b7e7f85e30cf48a98d37d8b5  /tmp/src.tar.gz" | sha256sum -c - && \
+    tar -xzf /tmp/src.tar.gz && rm /tmp/src.tar.gz && \
     cd googletest-1.18.0 && \
     mkdir build && cd build && \
     cmake .. -GNinja \
@@ -130,7 +143,9 @@ RUN curl -fsSL https://github.com/google/googletest/archive/refs/tags/v1.18.0.ta
 # -------------------------
 # Abseil 20250512.1
 # -------------------------
-RUN curl -fsSL https://github.com/abseil/abseil-cpp/archive/refs/tags/20250512.1.tar.gz | tar -xz && \
+RUN curl -fsSL https://github.com/abseil/abseil-cpp/archive/refs/tags/20250512.1.tar.gz -o /tmp/src.tar.gz && \
+    echo "9b7a064305e9fd94d124ffa6cc358592eb42b5da588fb4e07d09254aa40086db  /tmp/src.tar.gz" | sha256sum -c - && \
+    tar -xzf /tmp/src.tar.gz && rm /tmp/src.tar.gz && \
     cd abseil-cpp-20250512.1 && \
     mkdir build && cd build && \
     cmake .. -GNinja \
@@ -145,7 +160,9 @@ RUN curl -fsSL https://github.com/abseil/abseil-cpp/archive/refs/tags/20250512.1
 # -------------------------
 # Protobuf v35.1
 # -------------------------
-RUN curl -fsSL https://github.com/protocolbuffers/protobuf/releases/download/v35.1/protobuf-35.1.tar.gz | tar -xz && \
+RUN curl -fsSL https://github.com/protocolbuffers/protobuf/releases/download/v35.1/protobuf-35.1.tar.gz -o /tmp/src.tar.gz && \
+    echo "f0b6838e7522a8da96126d487068c959bc624926368f3024ac8fd03abd0a1ac4  /tmp/src.tar.gz" | sha256sum -c - && \
+    tar -xzf /tmp/src.tar.gz && rm /tmp/src.tar.gz && \
     cd protobuf-35.1 && \
     mkdir build && cd build && \
     cmake .. -GNinja \
@@ -165,9 +182,11 @@ RUN curl -fsSL https://github.com/protocolbuffers/protobuf/releases/download/v35
 # gRPC 1.83.2 comes with, for CVE-2026-69184 and CVE-2026-69186. gRPC itself has that from 1.86 on.
 RUN git clone --depth 1 --branch v1.83.2 https://github.com/grpc/grpc.git && \
     cd grpc && \
+    test "$(git rev-parse HEAD)" = 3b05ca3dff22b16879fde0a2852577ebdb493edc && \
     git submodule update --init --depth 1 && \
     git -C third_party/cares/cares fetch --depth 1 origin tag v1.34.9 && \
     git -C third_party/cares/cares checkout -q v1.34.9 && \
+    test "$(git -C third_party/cares/cares rev-parse HEAD)" = bc91829cce983a35ec01f5dbc05465858a3df469 && \
     mkdir -p cmake/build && cd cmake/build && \
     cmake ../.. -GNinja \
       -DgRPC_INSTALL=ON \
@@ -190,6 +209,7 @@ RUN git clone --depth 1 --branch v1.83.2 https://github.com/grpc/grpc.git && \
 # -------------------------
 RUN git clone --depth 1 --branch 1.11.951 https://github.com/aws/aws-sdk-cpp.git && \
     cd aws-sdk-cpp && \
+    test "$(git rev-parse HEAD)" = ed940ce68a223a84eada8920b46c22db412f0b2d && \
     git submodule update --init --recursive --depth 1 && \
     mkdir build && cd build && \
     cmake .. -GNinja \
@@ -210,7 +230,9 @@ RUN git clone --depth 1 --branch 1.11.951 https://github.com/aws/aws-sdk-cpp.git
 # so it fails.  Pre-installing xsimd lets Arrow find it via find_package and
 # skip the bundled build entirely.
 # -------------------------
-RUN curl -fsSL https://github.com/xtensor-stack/xsimd/archive/refs/tags/14.3.0.tar.gz | tar -xz && \
+RUN curl -fsSL https://github.com/xtensor-stack/xsimd/archive/refs/tags/14.3.0.tar.gz -o /tmp/src.tar.gz && \
+    echo "b3d50e7a73fbf4642ceef30131c93414901d69eee41c2a5302db650b03e2c792  /tmp/src.tar.gz" | sha256sum -c - && \
+    tar -xzf /tmp/src.tar.gz && rm /tmp/src.tar.gz && \
     cd xsimd-14.3.0 && \
     mkdir build && cd build && \
     cmake .. -GNinja \
@@ -230,7 +252,9 @@ ARG ARROW_JOBS=4
 # uriparser, which Arrow downloads and links in, is newer than the 1.0.2 that
 # Arrow 27.0.0 comes with, for CVE-2026-48841.
 # -------------------------
-RUN curl -fsSL https://archive.apache.org/dist/arrow/arrow-27.0.0/apache-arrow-27.0.0.tar.gz | tar -xz && \
+RUN curl -fsSL https://archive.apache.org/dist/arrow/arrow-27.0.0/apache-arrow-27.0.0.tar.gz -o /tmp/src.tar.gz && \
+    echo "ba2fa116c48f99f16566729bdf9f97da38b639916ba1c6988abbb51915f4f33e  /tmp/src.tar.gz" | sha256sum -c - && \
+    tar -xzf /tmp/src.tar.gz && rm /tmp/src.tar.gz && \
     cd apache-arrow-27.0.0/cpp && \
     sed -i -e 's/^ARROW_URIPARSER_BUILD_VERSION=.*/ARROW_URIPARSER_BUILD_VERSION=1.0.3/' \
       -e 's/^ARROW_URIPARSER_BUILD_SHA256_CHECKSUM=.*/ARROW_URIPARSER_BUILD_SHA256_CHECKSUM=5daa0757f9866af8535398e7a49278faa6af1ff81695c9280c3a5a424bb328c6/' \
@@ -269,6 +293,7 @@ RUN curl -fsSL https://archive.apache.org/dist/arrow/arrow-27.0.0/apache-arrow-2
 # -------------------------
 RUN git clone --depth 1 --branch v1.30.0 https://github.com/open-telemetry/opentelemetry-cpp.git && \
     cd opentelemetry-cpp && \
+    test "$(git rev-parse HEAD)" = c7b64ec660c1b6c65dff0932b3d1c3483bc6db64 && \
     mkdir build && cd build && \
     cmake .. -GNinja \
       -DCMAKE_BUILD_TYPE=Release \
@@ -311,6 +336,7 @@ ARG JOBS=3
 RUN git clone https://github.com/jemalloc/jemalloc.git && \
     cd jemalloc && \
     git checkout 5.4.0 && \
+    test "$(git rev-parse HEAD)" = 7a34f18502e7b222724097cdcd499b437d189acc && \
     ./autogen.sh && \
     ./configure \
       --prefix=/usr/local \
@@ -326,6 +352,7 @@ RUN git clone https://github.com/jemalloc/jemalloc.git && \
 RUN git clone https://github.com/abseil/abseil-cpp.git && \
     cd abseil-cpp && \
     git checkout 20250512.1 && \
+    test "$(git rev-parse HEAD)" = 76bb24329e8bf5f39704eb10d21b9a80befa7c81 && \
     mkdir build && cd build && \
     cmake .. -GNinja \
       -DCMAKE_BUILD_TYPE=Release \
@@ -343,7 +370,9 @@ RUN git clone https://github.com/abseil/abseil-cpp.git && \
 # -------------------------
 # Arrow's test runner calls "python".
 RUN ln -s /usr/bin/python3 /usr/local/bin/python && python --version
-RUN curl -fsSL https://archive.apache.org/dist/arrow/arrow-27.0.0/apache-arrow-27.0.0.tar.gz | tar -xz && \
+RUN curl -fsSL https://archive.apache.org/dist/arrow/arrow-27.0.0/apache-arrow-27.0.0.tar.gz -o /tmp/src.tar.gz && \
+    echo "ba2fa116c48f99f16566729bdf9f97da38b639916ba1c6988abbb51915f4f33e  /tmp/src.tar.gz" | sha256sum -c - && \
+    tar -xzf /tmp/src.tar.gz && rm /tmp/src.tar.gz && \
     cd apache-arrow-27.0.0/cpp && \
     sed -i -e 's/^ARROW_URIPARSER_BUILD_VERSION=.*/ARROW_URIPARSER_BUILD_VERSION=1.0.3/' \
       -e 's/^ARROW_URIPARSER_BUILD_SHA256_CHECKSUM=.*/ARROW_URIPARSER_BUILD_SHA256_CHECKSUM=5daa0757f9866af8535398e7a49278faa6af1ff81695c9280c3a5a424bb328c6/' \
@@ -379,6 +408,7 @@ RUN curl -fsSL https://archive.apache.org/dist/arrow/arrow-27.0.0/apache-arrow-2
 RUN git clone https://github.com/open-telemetry/opentelemetry-cpp.git && \
     cd opentelemetry-cpp && \
     git checkout v1.30.0 && \
+    test "$(git rev-parse HEAD)" = c7b64ec660c1b6c65dff0932b3d1c3483bc6db64 && \
     mkdir build && cd build && \
     cmake .. -GNinja \
       -DCMAKE_BUILD_TYPE=Release \
