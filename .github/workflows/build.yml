@@ -25,6 +25,19 @@ jobs:
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # For the image tags. First, so that a date that was forgotten stops the build before it starts.
+      - name: Read APT_DATE
+        id: version
+        run: |
+          dates=$(sed -n 's/^ARG APT_DATE=//p' Dockerfile.jp6.* | sort -u)
+          if ! [[ "$dates" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]]; then
+            echo "::error::Expected the same APT_DATE everywhere in the Dockerfiles, found:" $dates
+            exit 1
+          fi
+          echo "date=$dates" >> "$GITHUB_OUTPUT"
+          echo "build=$dates-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
       - name: Log in to GHCR
@@ -72,6 +85,8 @@ jobs:
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
             type=raw,value=latest,enable={{is_default_branch}}
+            type=raw,value=${{ steps.version.outputs.date }},enable={{is_default_branch}}
+            type=raw,value=${{ steps.version.outputs.build }}
 
       - name: Tags for runtime
         id: runtime

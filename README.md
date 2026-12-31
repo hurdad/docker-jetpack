@@ -50,7 +50,13 @@ docker pull ghcr.io/hurdad/jetpack6-l4t-jetpack-dev:latest
 docker pull ghcr.io/hurdad/jetpack6-l4t-jetpack-runtime:latest
 ```
 
-`latest` and `main` move with every build. To stay on one, use its digest: `jetpack6-l4t-cuda-dev@sha256:...`.
+| Tag | |
+|---|---|
+| `latest`, `main` | The newest build |
+| `2026-12-16` | The newest build with Ubuntu's updates as of that date (`APT_DATE` in the Dockerfiles). Moves when a library is updated |
+| `2026-12-16-<commit>` | That date and the first 7 characters of the commit it was built from. Only moves if the same commit is built again |
+
+To stay on exactly one build, use its digest: `jetpack6-l4t-cuda-dev@sha256:...`.
 
 ## Build locally
 
