@@ -30,9 +30,10 @@ They are built from source, because Ubuntu 22.04's are missing or too old:
 | [xsimd](https://github.com/xtensor-stack/xsimd) | 14.3.0 | Header-only. For Arrow |
 | [Apache Arrow](https://github.com/apache/arrow) | 27.0.0 | With S3, CUDA, CSV and JSON, and uriparser 1.0.3. No Compute or Dataset |
 | [OpenTelemetry C++](https://github.com/open-telemetry/opentelemetry-cpp) | 1.30.0 | OTLP over gRPC and HTTP |
+| [libpqxx](https://github.com/jtv/libpqxx) | 7.10.0 | PostgreSQL client, on Ubuntu's libpq |
 | [GoogleTest](https://github.com/google/googletest) | 1.18.0 | `dev` only |
 
-What Ubuntu 22.04 has in a good enough version is left to the images built on these: `libfftw3-dev`, `libyaml-cpp-dev` and so on.
+What Ubuntu 22.04 has in a good enough version is left to the images built on these, such as `libfftw3-dev`. The exception is yaml-cpp 0.7, which is in all of them.
 
 ### Choosing versions
 
@@ -53,8 +54,8 @@ docker pull ghcr.io/hurdad/jetpack6-l4t-jetpack-runtime:latest
 | Tag | |
 |---|---|
 | `latest`, `main` | The newest build |
-| `2026-12-16` | The newest build with Ubuntu's updates as of that date (`APT_DATE` in the Dockerfiles). Moves when a library is updated |
-| `2026-12-16-<commit>` | That date and the first 7 characters of the commit it was built from. Only moves if the same commit is built again |
+| `2027-01-01` | The newest build with Ubuntu's updates as of that date (`APT_DATE` in the Dockerfiles). Moves when a library is updated |
+| `2027-01-01-<commit>` | That date and the first 7 characters of the commit it was built from. Only moves if the same commit is built again |
 
 To stay on exactly one build, use its digest: `jetpack6-l4t-cuda-dev@sha256:...`.
 

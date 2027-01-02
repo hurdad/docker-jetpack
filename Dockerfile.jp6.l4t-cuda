@@ -14,7 +14,7 @@ ENV DEBIAN_FRONTEND=noninteractive
 # CMake comes from Kitware: Ubuntu 22.04's 3.22 is too old for some of the libraries.
 #
 # Change to pick up Ubuntu's latest updates. Everything after it is rebuilt.
-ARG APT_DATE=2026-12-16
+ARG APT_DATE=2027-01-01
 RUN echo "apt as of ${APT_DATE}" && apt-get update && apt-get upgrade -y && apt-get install -y --no-install-recommends \
     ca-certificates curl gnupg && \
     curl -fsSL https://apt.kitware.com/keys/kitware-archive-latest.asc \
@@ -43,7 +43,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libbrotli-dev \
     libbz2-dev \
     libutf8proc-dev \
-    libcurl4-openssl-dev && \
+    libcurl4-openssl-dev \
+    libpq-dev \
+    libyaml-cpp-dev && \
     rm -rf /var/lib/apt/lists/*
 
 # CUDA_HOME: set here so child layers see it
@@ -310,6 +312,24 @@ RUN git clone --depth 1 --branch v1.30.0 https://github.com/open-telemetry/opent
     ninja -j${JOBS} && ninja install && \
     rm -rf /opt/build/opentelemetry-cpp
 
+# -------------------------
+# libpqxx 7.10.0 (PostgreSQL client)
+# Ubuntu 22.04 has 6.4, which lacks pqxx::prepped.
+# -------------------------
+RUN curl -fsSL https://github.com/jtv/libpqxx/archive/refs/tags/7.10.0.tar.gz -o /tmp/src.tar.gz && \
+    echo "d588bca36357eda8bcafd5bc1f95df1afe613fdc70c80e426fc89eecb828fc3e  /tmp/src.tar.gz" | sha256sum -c - && \
+    tar -xzf /tmp/src.tar.gz && rm /tmp/src.tar.gz && \
+    cd libpqxx-7.10.0 && \
+    mkdir build && cd build && \
+    cmake .. -GNinja \
+      -DCMAKE_BUILD_TYPE=Release \
+      -DCMAKE_CXX_STANDARD=20 \
+      -DCMAKE_INSTALL_PREFIX=/usr/local \
+      -DBUILD_SHARED_LIBS=ON \
+      -DSKIP_BUILD_TEST=ON && \
+    ninja -j${JOBS} && ninja install && \
+    rm -rf /opt/build/libpqxx-7.10.0
+
 # =========================
 # Stage: Test (a small program that uses every library)
 # =========================
@@ -455,7 +475,7 @@ ENV DEBIAN_FRONTEND=noninteractive
 # The base image has the CUDA libraries; --runtime=nvidia adds the driver.
 # All other shared libs that the built .so files depend on are installed here. The base also has C
 # headers, which nothing needs here.
-ARG APT_DATE=2026-12-16
+ARG APT_DATE=2027-01-01
 RUN echo "apt as of ${APT_DATE}" && apt-get update && apt-get upgrade -y && apt-get install -y --no-install-recommends \
     libstdc++6 \
     ca-certificates \
@@ -467,7 +487,9 @@ RUN echo "apt as of ${APT_DATE}" && apt-get update && apt-get upgrade -y && apt-
     libbrotli1 \
     libbz2-1.0 \
     libutf8proc2 \
-    libcurl4 && \
+    libcurl4 \
+    libpq5 \
+    libyaml-cpp0.7 && \
     apt-get purge -y linux-libc-dev && \
     rm -rf /var/lib/apt/lists/*
 

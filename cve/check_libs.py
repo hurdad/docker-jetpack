@@ -34,6 +34,7 @@ LIBRARIES = {
     "xtensor-stack/xsimd": (r"xsimd/archive/refs/tags/([\d.]+)\.tar", "{}"),
     "apache/arrow": (r"apache-arrow-([\d.]+)\.tar", "apache-arrow-{}"),
     "open-telemetry/opentelemetry-cpp": (r"--branch v([\d.]+) https://github.com/open-telemetry", "v{}"),
+    "jtv/libpqxx": (r"libpqxx/archive/refs/tags/([\d.]+)\.tar", "{}"),
 }
 # The submodules that end up in the images. gRPC gets the rest from us or from Ubuntu.
 GRPC_SUBMODULES = {"third_party/re2": "google/re2"}

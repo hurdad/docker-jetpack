@@ -34,10 +34,12 @@
 #include <openssl/evp.h>
 #include <openssl/pem.h>
 #include <openssl/x509v3.h>
+#include <pqxx/pqxx>
 #include <spdlog/sinks/ostream_sink.h>
 #include <spdlog/spdlog.h>
 #include <sys/socket.h>
 #include <unistd.h>
+#include <yaml-cpp/yaml.h>
 
 #include <aws/core/Aws.h>
 #include <aws/core/VersionConfig.h>
@@ -393,6 +395,19 @@ TEST(Spdlog, FormatsWithFmt) {
   log.flush();
   EXPECT_EQ(out.str(), "1.2 MHz\n");
 }
+
+// The server's answer is not PostgreSQL's, so libpq gives up and libpqxx reports it.
+TEST(Pqxx, AsksAPostgresServer) {
+  HttpServer server("200 OK");
+  const std::string address = server.Address();
+  const auto colon = address.rfind(':');
+  const std::string options = "host=" + address.substr(0, colon) + " port=" + address.substr(colon + 1) +
+                              " sslmode=disable gssencmode=disable connect_timeout=10";
+  EXPECT_THROW(pqxx::connection{options}, pqxx::broken_connection);
+  EXPECT_EQ(pqxx::params(1, "two").size(), 2);
+}
+
+TEST(YamlCpp, Parses) { EXPECT_EQ(YAML::Load("{a: [1, 2]}")["a"][1].as<int>(), 2); }
 
 size_t Allocated() {
   size_t epoch = 1;

@@ -12,7 +12,7 @@ FROM ${LIBS_IMAGE} AS libs
 FROM nvcr.io/nvidia/l4t-jetpack:r36.4.0@sha256:34ccf0f3b63c6da9eee45f2e79de9bf7fdf3beda9abfd72bbf285ae9d40bb673 AS builder
 ENV DEBIAN_FRONTEND=noninteractive
 # Change to pick up Ubuntu's latest updates.
-ARG APT_DATE=2026-12-16
+ARG APT_DATE=2027-01-01
 COPY --from=libs /usr/share/keyrings/kitware-archive-keyring.gpg /usr/share/keyrings/
 COPY --from=libs /etc/apt/sources.list.d/kitware.list /etc/apt/sources.list.d/
 RUN echo "apt as of ${APT_DATE}" && apt-get update && apt-get upgrade -y && apt-get install -y --no-install-recommends \
@@ -32,7 +32,9 @@ RUN echo "apt as of ${APT_DATE}" && apt-get update && apt-get upgrade -y && apt-
     libbrotli-dev \
     libbz2-dev \
     libutf8proc-dev \
-    libcurl4-openssl-dev && \
+    libcurl4-openssl-dev \
+    libpq-dev \
+    libyaml-cpp-dev && \
     rm -rf /var/lib/apt/lists/*
 
 # The compiler the libraries were built with.
@@ -70,7 +72,7 @@ RUN mkdir -p /out/nvidia && cd /usr/lib/aarch64-linux-gnu && \
 
 FROM nvcr.io/nvidia/l4t-cuda:12.6.11-runtime@sha256:49853e9fe2a0305efa51fcbb3426eea1bca658085f2d26bb40347711434849b1 AS runtime
 ENV DEBIAN_FRONTEND=noninteractive
-ARG APT_DATE=2026-12-16
+ARG APT_DATE=2027-01-01
 RUN echo "apt as of ${APT_DATE}" && apt-get update && apt-get upgrade -y && apt-get install -y --no-install-recommends \
     libstdc++6 \
     ca-certificates \
@@ -82,7 +84,9 @@ RUN echo "apt as of ${APT_DATE}" && apt-get update && apt-get upgrade -y && apt-
     libbrotli1 \
     libbz2-1.0 \
     libutf8proc2 \
-    libcurl4 && \
+    libcurl4 \
+    libpq5 \
+    libyaml-cpp0.7 && \
     rm -rf /var/lib/apt/lists/*
 COPY --from=runtime-libs /out/nvidia/ /usr/lib/aarch64-linux-gnu/
 COPY --from=runtime-libs /out/local/ /usr/local/lib/

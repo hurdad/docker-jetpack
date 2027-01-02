@@ -14,6 +14,8 @@ find_package(opentelemetry-cpp REQUIRED)
 find_package(OpenSSL REQUIRED)
 find_package(spdlog REQUIRED)
 find_package(GTest REQUIRED)
+find_package(libpqxx REQUIRED)
+find_package(yaml-cpp REQUIRED)
 
 # The code generators are part of what is tested.
 find_program(PROTOC protoc REQUIRED)
@@ -42,8 +44,10 @@ target_link_libraries(test_libs PRIVATE
   opentelemetry-cpp::metrics
   opentelemetry-cpp::trace
   OpenSSL::Crypto
+  libpqxx::pqxx
   protobuf::libprotobuf
   spdlog::spdlog
+  yaml-cpp
   ${AWSSDK_LINK_LIBRARIES})
 
 # Needs a GPU to run, so docker build only compiles it.
